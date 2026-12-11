@@ -59,6 +59,7 @@ let ocupadas = {};      // 'AAAA-MM-DD' -> { perto: n, longe: n }
 let programacao = {};   // 'AAAA-MM-DD' -> { titulo, descricao }
 let calendarioMes = null; // Date do 1º dia do mês exibido
 let dataSelecionada = null;
+let enviando = false;
 
 /* ---------- Utilidades ---------- */
 
@@ -275,6 +276,7 @@ function renderDiasLista() {
     el.classList.add(cls);
     if (key === dataSelecionada) el.classList.add('selecionado');
     const ehHoje = key === hojeISO();
+    if (ehHoje) el.classList.add('hoje');
     el.innerHTML =
       `<span class="dia-chip-semana">${DIAS_CURTOS[d.getDay()]}${ehHoje ? ' • hoje' : ''}</span>` +
       `<span class="dia-chip-num">${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}</span>` +
@@ -284,37 +286,75 @@ function renderDiasLista() {
   }
 }
 
-/* Resumo da seleção (fixo acima do formulário) + indicador de passos. */
+/* Mesas livres por área na data selecionada (números reais da planilha).
+   Áreas esgotadas ficam desabilitadas. */
 function atualizarVagasArea() {
   const vpEl = $('vagasPerto');
   const vlEl = $('vagasLonge');
   if (!vpEl || !vlEl) return;
+  const rPerto = document.querySelector('input[name="area"][value="perto"]');
+  const rLonge = document.querySelector('input[name="area"][value="longe"]');
   if (!dataSelecionada) {
-    vpEl.textContent = '5 mesas por dia';
-    vlEl.textContent = '3 mesas por dia';
+    vpEl.textContent = 'Escolha a data para ver as mesas livres';
+    vlEl.textContent = 'Escolha a data para ver as mesas livres';
+    if (rPerto) rPerto.disabled = false;
+    if (rLonge) rLonge.disabled = false;
     return;
   }
   const vp = vagas(dataSelecionada, 'perto');
   const vl = vagas(dataSelecionada, 'longe');
-  vpEl.textContent = vp > 0 ? `${vp} de 5 livres no dia` : 'Esgotado no dia';
-  vlEl.textContent = vl > 0 ? `${vl} de 3 livres no dia` : 'Esgotado no dia';
+  vpEl.textContent = vp > 0 ? `${vp} de 5 mesas livres` : 'Esgotado neste dia';
+  vlEl.textContent = vl > 0 ? `${vl} de 3 mesas livres` : 'Esgotado neste dia';
+  if (rPerto) {
+    rPerto.disabled = vp <= 0;
+    if (rPerto.disabled) rPerto.checked = false;
+  }
+  if (rLonge) {
+    rLonge.disabled = vl <= 0;
+    if (rLonge.disabled) rLonge.checked = false;
+  }
 }
 
+/* Resumo compacto da reserva + indicador de passos + botão de envio. */
 function atualizarResumoSelecao() {
-  const el = $('resumoSelecao');
-  if (!el) return;
-  if (!dataSelecionada) {
-    el.innerHTML = '<strong>Passo 1 — escolha o dia:</strong> <span>Escolha um dia no calendário acima.</span>';
-  } else {
-    const d = parseISO(dataSelecionada);
-    const area = document.querySelector('input[name="area"]:checked')?.value;
-    const pessoas = parseInt($('campoPessoas').value, 10) || 0;
-    let t = `${DIAS_CURTOS[d.getDay()]} ${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')} · mesa segurada até ${HORARIOS[d.getDay()].limite}`;
-    if (area) t += ` · ${area === 'perto' ? 'Perto do palco' : 'Longe do palco'}`;
-    if (pessoas > 0) t += ` · ${pessoas} pessoa${pessoas > 1 ? 's' : ''}`;
-    el.innerHTML = `<strong>Sua reserva:</strong> <span>${escapeHtml(t)}</span>`;
+  const dataEl = $('dataEscolhida');
+  if (dataEl) {
+    dataEl.textContent = dataSelecionada
+      ? `Data escolhida: ${fmtDataBR(dataSelecionada)} · mesa segurada até ${HORARIOS[parseISO(dataSelecionada).getDay()].limite}.`
+      : 'Escolha a data no calendário acima.';
   }
+  const area = document.querySelector('input[name="area"]:checked')?.value;
+  const pessoas = parseInt($('campoPessoas').value, 10) || 0;
+  const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  set('resData', dataSelecionada ? fmtDataBR(dataSelecionada) : '—');
+  set('resHorario', $('campoHorario').value || '—');
+  set('resArea', area ? (area === 'perto' ? 'Perto do palco' : 'Longe do palco') : '—');
+  set('resPessoas', pessoas > 0 ? `${pessoas} pessoa${pessoas > 1 ? 's' : ''}` : '—');
+  set('resMesas', pessoas > 0 ? `${mesasNecessarias(pessoas)} mesa${mesasNecessarias(pessoas) > 1 ? 's' : ''}` : '—');
+  set('resNome', $('campoNome').value.trim() || '—');
+  set('resAniv', $('campoAniversario').checked ? 'Sim' : 'Não');
   atualizarPassos();
+}
+
+function formCompleto() {
+  if (!dataSelecionada) return false;
+  if (!$('campoHorario').value) return false;
+  if ($('campoNome').value.trim().length < 3) return false;
+  if (!validarCPF($('campoCpf').value)) return false;
+  if ($('campoTelefone').value.replace(/\D/g, '').length < 10) return false;
+  if (!document.querySelector('input[name="area"]:checked')) return false;
+  const pessoas = parseInt($('campoPessoas').value, 10);
+  if (!pessoas || pessoas < 1 || pessoas > 40) return false;
+  if (!$('campoMaiores').checked) return false;
+  if (!$('campoDeclaracao').checked) return false;
+  return true;
+}
+
+function atualizarBotao() {
+  const btn = $('btnReservar');
+  if (!btn || enviando) return;
+  btn.disabled = false;
+  btn.textContent = formCompleto() ? 'Confirmar reserva' : 'Complete sua reserva';
 }
 
 function atualizarPassos() {
@@ -331,6 +371,7 @@ function atualizarPassos() {
     p.classList.toggle('feito', estados[i]);
     p.classList.toggle('ativo', !estados[i] && (i === 0 || estados[i - 1]));
   });
+  atualizarBotao();
 }
 
 function escapeHtml(s) {
@@ -339,10 +380,11 @@ function escapeHtml(s) {
   }[c]));
 }
 
+/* Painel de programação do dia selecionado (card compacto). */
 function atualizarPainelDia() {
   const painel = $('diaInfo');
   if (!dataSelecionada) {
-    painel.innerHTML = '<p class="muted">Toque em um dia do calendário para ver a programação e as vagas, ou escolha a data no formulário.</p>';
+    painel.innerHTML = '<p class="muted">Toque em um dia do calendário para ver a programação e as vagas.</p>';
     return;
   }
   const d = parseISO(dataSelecionada);
@@ -350,34 +392,74 @@ function atualizarPainelDia() {
   const prog = programacao[dataSelecionada];
   const vp = vagas(dataSelecionada, 'perto');
   const vl = vagas(dataSelecionada, 'longe');
+  const progHtml = prog
+    ? `<div class="prog-card">` +
+      `<span class="prog-icone"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>` +
+      `<div class="prog-texto"><strong>${escapeHtml(prog.titulo)}</strong><small>${escapeHtml(prog.descricao || 'Música ao vivo')}</small></div>` +
+      `<button type="button" class="btn btn-fantasma" id="btnVerProg">Ver programação</button>` +
+      `</div>`
+    : `<p class="muted" style="margin:0">Programação ainda não divulgada para este dia.</p>`;
   painel.innerHTML =
-    `<h3>${fmtDataBR(dataSelecionada)}</h3>` +
-    `<p><strong>Funcionamento:</strong> ${h.abre} às ${h.fecha} · reservas seguradas até ${h.limite}</p>` +
-    `<p><strong>Programação:</strong> ${prog ? escapeHtml(prog.titulo) + (prog.descricao ? ' — ' + escapeHtml(prog.descricao) : '') : 'Programação a confirmar'}</p>` +
-    `<p class="vagas-linha"><span class="chip ${vp > 0 ? 'ok' : 'off'}">Perto do palco: ${Math.max(vp, 0)} de 5 mesas livres</span> ` +
-    `<span class="chip ${vl > 0 ? 'ok' : 'off'}">Longe do palco: ${Math.max(vl, 0)} de 3 mesas livres</span></p>`;
+    `<p class="prog-data">${fmtDataBR(dataSelecionada)} · ${h.abre} às ${h.fecha} · mesa segurada até ${h.limite}</p>` +
+    progHtml +
+    `<p class="prog-vagas"><span class="chip ${vp > 0 ? 'ok' : 'off'}">Perto do palco: ${Math.max(vp, 0)} de 5 livres</span> ` +
+    `<span class="chip ${vl > 0 ? 'ok' : 'off'}">Longe do palco: ${Math.max(vl, 0)} de 3 livres</span></p>`;
+  const btnProg = $('btnVerProg');
+  if (btnProg) btnProg.addEventListener('click', abrirModalProg);
 }
 
 function selecionarData(key) {
   dataSelecionada = key;
-  const input = $('campoData');
-  input.value = key;
   atualizarHorarios();
   atualizarBeneficio();
   renderCalendario();
   atualizarResumoSelecao();
   if (window.innerWidth <= 640) {
     $('diaInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } else {
-    $('formReserva').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+/* ---------- Modais ---------- */
+
+function abrirModal(id) {
+  $(id).hidden = false;
+  document.body.classList.add('travado');
+}
+
+function fecharModal(id) {
+  $(id).hidden = true;
+  if (id === 'modalMes') devolverGrade();
+  if ($('idadeOverlay').hidden) document.body.classList.remove('travado');
+}
+
+let gradeCasa = null;
+function abrirModalMes() {
+  const bloco = $('calBloco');
+  if (!bloco) return;
+  gradeCasa = bloco.parentElement;
+  $('modalMesCorpo').appendChild(bloco);
+  abrirModal('modalMes');
+}
+function devolverGrade() {
+  const bloco = $('calBloco');
+  if (gradeCasa && bloco && bloco.parentElement !== gradeCasa) gradeCasa.appendChild(bloco);
+}
+
+function abrirModalProg() {
+  if (!dataSelecionada) return;
+  const prog = programacao[dataSelecionada];
+  if (!prog) return;
+  $('modalProgData').textContent = fmtDataBR(dataSelecionada);
+  $('modalProgTexto').textContent = prog.titulo;
+  $('modalProgDesc').textContent = prog.descricao || 'Música ao vivo';
+  abrirModal('modalProg');
 }
 
 /* ---------- Formulário ---------- */
 
 function atualizarHorarios() {
   const sel = $('campoHorario');
-  const dataVal = $('campoData').value;
+  const dataVal = dataSelecionada;
   sel.innerHTML = '<option value="">Escolha o horário</option>';
   if (!dataVal) return;
   const d = parseISO(dataVal);
@@ -402,7 +484,9 @@ function atualizarBeneficio() {
   const box = $('beneficioBox');
   const pessoas = parseInt($('campoPessoas').value, 10) || 0;
   const ehAniv = $('campoAniversario').checked;
-  const dataVal = $('campoData').value;
+  const dataVal = dataSelecionada;
+  const anivInfo = $('anivInfo');
+  if (anivInfo) anivInfo.hidden = !ehAniv;
   if (ehAniv && pessoas >= 15 && dataVal) {
     box.hidden = false;
     box.innerHTML =
@@ -447,6 +531,63 @@ function mostrarErro(msg) {
   el.textContent = msg || '';
 }
 
+/* ---------- Stepper de pessoas + validação em tempo real ---------- */
+
+function atualizarMesasInfo() {
+  const el = $('campoPessoas');
+  const n = parseInt(el.value, 10) || 0;
+  const span = $('mesasInfo')?.querySelector('span');
+  if (span) {
+    const mesas = mesasNecessarias(n);
+    span.textContent = n > 0
+      ? `Sua reserva utilizará ${mesas} mesa${mesas > 1 ? 's' : ''}.`
+      : 'Informe a quantidade de pessoas.';
+  }
+  if ($('btnMenos')) $('btnMenos').disabled = n <= 1;
+  if ($('btnMais')) $('btnMais').disabled = n >= 40;
+}
+
+function ajustarPessoas(delta) {
+  const el = $('campoPessoas');
+  let n = parseInt(el.value, 10);
+  if (isNaN(n)) n = 10;
+  n = Math.min(40, Math.max(1, n + delta));
+  el.value = String(n);
+  atualizarMesasInfo();
+  atualizarBeneficio();
+  atualizarResumoSelecao();
+}
+
+function validarCampo(id, erroId, valido, msg) {
+  const el = $(id);
+  const err = $(erroId);
+  if (!el || !err) return;
+  if (el.value.trim() === '') {
+    err.textContent = '';
+    el.classList.remove('invalido');
+    return;
+  }
+  if (valido) {
+    err.textContent = '';
+    el.classList.remove('invalido');
+  } else {
+    err.textContent = msg;
+    el.classList.add('invalido');
+  }
+}
+
+function validarNome() {
+  validarCampo('campoNome', 'erroNome', $('campoNome').value.trim().length >= 3, 'Informe o nome completo.');
+}
+function validarCpfCampo() {
+  const digitos = $('campoCpf').value.replace(/\D/g, '');
+  validarCampo('campoCpf', 'erroCpf', digitos.length !== 11 || validarCPF($('campoCpf').value), 'CPF inválido. Confira os números digitados.');
+}
+function validarTelefoneCampo() {
+  const digitos = $('campoTelefone').value.replace(/\D/g, '');
+  validarCampo('campoTelefone', 'erroTelefone', digitos.length === 0 || digitos.length >= 10, 'Informe o telefone com DDD (ex.: (31) 99999-9999).');
+}
+
 function mostrarResultado(html) {
   const el = $('resultado');
   el.hidden = false;
@@ -458,7 +599,7 @@ async function enviarReserva(e) {
   e.preventDefault();
   mostrarErro('');
 
-  const dataVal = $('campoData').value;
+  const dataVal = dataSelecionada;
   const horario = $('campoHorario').value;
   const nome = $('campoNome').value.trim();
   const cpf = $('campoCpf').value.trim();
@@ -467,7 +608,7 @@ async function enviarReserva(e) {
   const pessoas = parseInt($('campoPessoas').value, 10);
   const aniversario = $('campoAniversario').checked;
 
-  if (!dataVal) return mostrarErro('Escolha a data da reserva no calendário ou no campo de data.');
+  if (!dataVal) return mostrarErro('Escolha a data da reserva no calendário.');
   const d = parseISO(dataVal);
   if (dataVal < hojeISO()) return mostrarErro('A data precisa ser hoje ou uma data futura.');
   if (!diaAberto(d)) return mostrarErro('O bar não abre às segundas e terças-feiras. Escolha de quarta a domingo.');
@@ -478,6 +619,7 @@ async function enviarReserva(e) {
   if (!area) return mostrarErro('Escolha a área: perto do palco ou longe do palco.');
   if (!pessoas || pessoas < 1 || pessoas > 40) return mostrarErro('A quantidade de pessoas deve ser de 1 a 40.');
   if (!$('campoMaiores').checked) return mostrarErro('Não fazemos reservas com menores de 18 anos. Confirme que todos os convidados são maiores de 18 anos.');
+  if (!$('campoDeclaracao').checked) return mostrarErro('Confirme que você leu e concorda com as regras da casa.');
 
   const mesas = mesasNecessarias(pessoas);
   const vagasArea = vagas(dataVal, area);
@@ -494,7 +636,8 @@ async function enviarReserva(e) {
 
   const btn = $('btnReservar');
   btn.disabled = true;
-  btn.textContent = 'Enviando…';
+  enviando = true;
+  btn.textContent = 'Confirmando reserva...';
 
   const resumoLinhas = [
     `Reserva — Guarapas Bar e Espetaria`,
@@ -512,6 +655,9 @@ async function enviarReserva(e) {
     resumoLinhas.push(`Benefício: R$ 100 em consumação, a confirmar com ao menos 15 presentes por volta das ${horaCheckBeneficio(dataVal)}.`);
   }
   const resumo = resumoLinhas.join('\n');
+  // No resumo exibido na tela o CPF aparece mascarado.
+  const resumoExibir = resumoLinhas.map((l) =>
+    l.startsWith('CPF:') ? `CPF: ${cpfMascarado(cpf)}` : l).join('\n');
 
   try {
     if (planilhaOk) {
@@ -539,18 +685,9 @@ async function enviarReserva(e) {
       const codigo = String(resultado.codigo).toUpperCase();
       try { await carregarDisponibilidade(); } catch (e) { /* mantém os dados atuais */ }
       renderCalendario();
-      mostrarResultado(
-        `<h3>Reserva recebida! 🎉</h3>` +
-        `<p>Seu pedido foi registrado na planilha do bar e está <strong>pendente de confirmação</strong>. <strong>Código da reserva: ${escapeHtml(codigo)}</strong> — guarde esse código e apresente na chegada.</p>` +
-        `<p>A mesa fica segurada até ${HORARIOS[d.getDay()].limite}. Chegue dentro do horário para garantir seu lugar.</p>` +
-        `<pre>${escapeHtml(resumo)}</pre>` +
-        `<p class="muted">Qualquer dúvida, fale com o bar pelo Instagram @guarapas.bar.</p>`
-      );
-      $('formReserva').reset();
-      dataSelecionada = null;
-      atualizarHorarios();
-      atualizarBeneficio();
-      atualizarResumoSelecao();
+      mostrarSucesso({
+        codigo, data: dataVal, horario, nome, telefone, area, pessoas, mesas, aniversario, resumoExibir,
+      });
     } else {
       // Sem a planilha ligada: não fingir que salvou. Gera o resumo para o
       // cliente enviar pelo Instagram, onde o bar confirma.
@@ -581,9 +718,118 @@ async function enviarReserva(e) {
   } catch (err) {
     mostrarErro(err?.message || 'Não foi possível registrar a reserva. Tente novamente ou fale com o bar pelo Instagram @guarapas.bar.');
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Confirmar reserva';
+    enviando = false;
+    atualizarBotao();
   }
+}
+
+/* ---------- Tela de sucesso ---------- */
+
+function cpfMascarado(cpf) {
+  const n = String(cpf).replace(/\D/g, '');
+  return n.length === 11 ? `***.***.***-${n.slice(9)}` : String(cpf);
+}
+
+function mostrarSucesso(dados) {
+  const el = $('resultado');
+  const logoSrc = document.querySelector('.topo-logo')?.src || '';
+  el.hidden = false;
+  // Trava o envio até o usuário voltar à página inicial (evita duplicar a reserva).
+  const btnSubmit = $('btnReservar');
+  if (btnSubmit) {
+    btnSubmit.disabled = true;
+    btnSubmit.textContent = 'Reserva confirmada';
+  }
+  el.innerHTML =
+    `<div class="sucesso-check"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>` +
+    (logoSrc ? `<img class="sucesso-mascote" src="${logoSrc}" alt="Mascote do Guarapas Bar e Espetaria">` : '') +
+    `<h3>Reserva confirmada!</h3>` +
+    `<p>Seu pedido foi registrado na planilha do bar e está <strong>pendente de confirmação</strong>.</p>` +
+    `<span class="sucesso-codigo">Código: ${escapeHtml(dados.codigo)}</span>` +
+    `<p>A mesa fica segurada até <strong>${HORARIOS[parseISO(dados.data).getDay()].limite}</strong>. Chegue dentro do horário para garantir seu lugar.</p>` +
+    `<pre>${escapeHtml(dados.resumoExibir)}</pre>` +
+    `<div class="resultado-botoes">` +
+    `<button type="button" class="btn btn-secundario" id="btnIcs">Adicionar ao calendário</button>` +
+    `<button type="button" class="btn btn-secundario" id="btnCompartilhar">Compartilhar</button>` +
+    `<button type="button" class="btn btn-primario" id="btnVoltar">Voltar à página inicial</button>` +
+    `</div>` +
+    `<p class="muted">Qualquer dúvida, fale com o bar pelo Instagram @guarapas.bar.</p>`;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('btnIcs').addEventListener('click', () => baixarICS(dados));
+  $('btnCompartilhar').addEventListener('click', () => compartilharReserva(dados));
+  $('btnVoltar').addEventListener('click', novaReserva);
+}
+
+function baixarICS(dados) {
+  const [hh, mm] = dados.horario.split(':').map(Number);
+  const d = parseISO(dados.data);
+  const inicio = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm);
+  const fim = new Date(inicio.getTime() + 2 * 60 * 60 * 1000);
+  const fmt = (x) =>
+    `${x.getFullYear()}${String(x.getMonth() + 1).padStart(2, '0')}${String(x.getDate()).padStart(2, '0')}` +
+    `T${String(x.getHours()).padStart(2, '0')}${String(x.getMinutes()).padStart(2, '0')}00`;
+  const ics = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Guarapas Bar e Espetaria//Reserva//PT-BR',
+    'BEGIN:VEVENT',
+    `UID:${dados.codigo}@guarapasbar`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(inicio)}`,
+    `DTEND:${fmt(fim)}`,
+    `SUMMARY:Reserva Guarapas — ${dados.nome}`,
+    `DESCRIPTION:Código ${dados.codigo}. Mesa ${dados.area === 'perto' ? 'perto do palco' : 'longe do palco'} para ${dados.pessoas} pessoa(s). Mesa segurada até ${HORARIOS[d.getDay()].limite}.`,
+    'LOCATION:Av. Guarapari\\, 646 — Santa Amélia\\, Belo Horizonte/MG',
+    'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `reserva-guarapas-${dados.codigo}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function compartilharReserva(dados) {
+  const texto = `Reserva Guarapas Bar e Espetaria\nCódigo: ${dados.codigo}\n${dados.resumoExibir}`;
+  const btn = $('btnCompartilhar');
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'Reserva Guarapas', text: texto });
+      return;
+    }
+    throw new Error('compartilhamento indisponível');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    try {
+      await navigator.clipboard.writeText(texto);
+      if (btn) btn.textContent = 'Dados copiados!';
+    } catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = texto;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (btn) btn.textContent = 'Dados copiados!';
+    }
+  }
+}
+
+function novaReserva() {
+  $('formReserva').reset();
+  dataSelecionada = null;
+  const el = $('resultado');
+  el.hidden = true;
+  el.innerHTML = '';
+  mostrarErro('');
+  atualizarHorarios();
+  atualizarBeneficio();
+  atualizarMesasInfo();
+  renderCalendario();
+  atualizarResumoSelecao();
+  atualizarBotao();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* ---------- Portão de idade ---------- */
@@ -623,37 +869,59 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderCalendario();
   });
 
-  const campoData = $('campoData');
-  campoData.min = hojeISO();
-  campoData.addEventListener('change', () => {
-    const v = campoData.value;
-    if (!v) return;
-    const d = parseISO(v);
-    if (!diaAberto(d)) {
-      mostrarErro('O bar não abre às segundas e terças-feiras. Escolha de quarta a domingo.');
-      campoData.value = '';
-      return;
-    }
-    mostrarErro('');
-    dataSelecionada = v;
-    calendarioMes = new Date(d.getFullYear(), d.getMonth(), 1);
-    atualizarHorarios();
+  $('btnMenos').addEventListener('click', () => ajustarPessoas(-1));
+  $('btnMais').addEventListener('click', () => ajustarPessoas(1));
+  $('campoPessoas').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2);
+    atualizarMesasInfo();
     atualizarBeneficio();
-    renderCalendario();
+    atualizarResumoSelecao();
+  });
+  $('campoPessoas').addEventListener('blur', (e) => {
+    let n = parseInt(e.target.value, 10);
+    if (isNaN(n)) n = 10;
+    e.target.value = String(Math.min(40, Math.max(1, n)));
+    atualizarMesasInfo();
+    atualizarBeneficio();
     atualizarResumoSelecao();
   });
 
-  $('campoCpf').addEventListener('input', (e) => { e.target.value = mascaraCPF(e.target.value); });
-  $('campoTelefone').addEventListener('input', (e) => { e.target.value = mascaraTelefone(e.target.value); });
-  $('campoPessoas').addEventListener('input', atualizarBeneficio);
-  $('campoPessoas').addEventListener('input', atualizarResumoSelecao);
-  $('campoAniversario').addEventListener('change', atualizarBeneficio);
-  $('campoNome').addEventListener('input', atualizarPassos);
-  $('campoCpf').addEventListener('input', atualizarPassos);
-  $('campoTelefone').addEventListener('input', atualizarPassos);
+  $('campoNome').addEventListener('input', () => { validarNome(); atualizarResumoSelecao(); });
+  $('campoCpf').addEventListener('input', (e) => {
+    e.target.value = mascaraCPF(e.target.value);
+    validarCpfCampo();
+    atualizarPassos();
+  });
+  $('campoTelefone').addEventListener('input', (e) => {
+    e.target.value = mascaraTelefone(e.target.value);
+    validarTelefoneCampo();
+    atualizarPassos();
+  });
+  $('campoHorario').addEventListener('change', () => { atualizarResumoSelecao(); atualizarBotao(); });
+  $('campoAniversario').addEventListener('change', () => {
+    atualizarBeneficio();
+    atualizarResumoSelecao();
+    atualizarBotao();
+  });
+  $('campoMaiores').addEventListener('change', atualizarBotao);
+  $('campoDeclaracao').addEventListener('change', atualizarBotao);
   document.querySelectorAll('input[name="area"]').forEach((r) =>
-    r.addEventListener('change', atualizarResumoSelecao));
+    r.addEventListener('change', () => { atualizarResumoSelecao(); atualizarBotao(); }));
   $('formReserva').addEventListener('submit', enviarReserva);
+
+  // Modais: horários, calendário mensal e programação.
+  $('btnHorarios').addEventListener('click', () => abrirModal('modalHorarios'));
+  $('btnVerMes').addEventListener('click', abrirModalMes);
+  document.querySelectorAll('[data-fechar]').forEach((b) =>
+    b.addEventListener('click', () => fecharModal(b.dataset.fechar)));
+  document.querySelectorAll('.modal-overlay').forEach((ov) =>
+    ov.addEventListener('click', (e) => { if (e.target === ov) fecharModal(ov.id); }));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['modalHorarios', 'modalMes', 'modalProg'].forEach((id) => {
+      if (!$(id).hidden) fecharModal(id);
+    });
+  });
 
   await initPlanilha();
   if (!planilhaOk) {
@@ -662,4 +930,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   renderCalendario();
   atualizarHorarios();
+  atualizarMesasInfo();
+  atualizarResumoSelecao();
+  atualizarBotao();
 });
