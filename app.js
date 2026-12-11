@@ -2,9 +2,11 @@
    Sem build: HTML + CSS + este arquivo + config.js.
    - Calendário com disponibilidade por área (5 perto / 3 longe).
    - Formulário com validação e trava de mesas.
-   - Se o Supabase estiver configurado em config.js, salva de verdade
-     (função `reservar`, atômica). Se não estiver, gera um resumo para
-     enviar pelo Instagram, sem fingir que salvou. */
+   - O banco de dados é SOMENTE a planilha do Google, através do
+     aplicativo da Web do Google Apps Script (apps-script/Code.gs),
+     cuja URL vai em config.js (APPS_SCRIPT_URL). Se a URL não estiver
+     configurada, o site gera um resumo para enviar pelo Instagram,
+     sem fingir que salvou. Não há Supabase neste projeto. */
 
 'use strict';
 
@@ -22,9 +24,9 @@ const HORARIOS = {
 };
 
 // Mesas já ocupadas em 11/12/2026, conforme a planilha de controle
-// do bar (foto de 2026-12-11). Usado só quando o Supabase NÃO está
-// configurado. Quando o Supabase está configurado, a disponibilidade
-// vem da visão `disponibilidade` do banco, que é a fonte atualizada.
+// do bar (foto de 2026-12-11). Usado só quando o aplicativo da Web da
+// planilha NÃO está configurado em config.js. Quando está configurado,
+// a disponibilidade vem da planilha, que é a fonte atualizada.
 const SNAPSHOT_OCUPADAS = {
   '2026-12-11': { perto: 4, longe: 3 },
   '2026-12-12': { perto: 5, longe: 1 },
@@ -35,8 +37,7 @@ const SNAPSHOT_OCUPADAS = {
 
 /* ---------- Estado ---------- */
 
-let supabaseClient = null;
-let supabaseOk = false;
+let planilhaOk = false;
 let ocupadas = {};      // 'AAAA-MM-DD' -> { perto: n, longe: n }
 let programacao = {};   // 'AAAA-MM-DD' -> { titulo, descricao }
 let calendarioMes = null; // Date do 1º dia do mês exibido
@@ -86,48 +87,47 @@ function horaCheckBeneficio(isoData) {
   return dow === 0 ? '19:00' : '20:30';
 }
 
-/* ---------- Supabase ---------- */
+/* ---------- Planilha (Google Apps Script) ---------- */
 
-async function initSupabase() {
-  const url = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '').trim();
-  const key = (typeof SUPABASE_ANON_KEY !== 'undefined' ? SUPABASE_ANON_KEY : '').trim();
-  if (!url || !key || !window.supabase) {
-    supabaseOk = false;
+// Lê a disponibilidade e a programação da planilha, através do
+// aplicativo da Web. Se a URL não estiver configurada ou a leitura
+// falhar, usa o snapshot local e o site fica no modo Instagram.
+async function initPlanilha() {
+  const url = (typeof APPS_SCRIPT_URL !== 'undefined' ? APPS_SCRIPT_URL : '').trim();
+  if (!url) {
+    planilhaOk = false;
     ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
     return;
   }
   try {
-    supabaseClient = window.supabase.createClient(url, key);
-    supabaseOk = true;
     await carregarDisponibilidade();
-    await carregarProgramacao();
+    planilhaOk = true;
   } catch (e) {
-    console.error('Supabase indisponível, usando dados locais.', e);
-    supabaseOk = false;
+    console.error('Planilha indisponível, usando dados locais.', e);
+    planilhaOk = false;
     ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
   }
 }
 
 async function carregarDisponibilidade() {
-  const { data, error } = await supabaseClient
-    .from('disponibilidade')
-    .select('data, area, mesas_ocupadas');
-  if (error) throw error;
+  const url = (typeof APPS_SCRIPT_URL !== 'undefined' ? APPS_SCRIPT_URL : '').trim();
+  const resp = await fetch(`${url}?action=disponibilidade`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const dados = await resp.json();
+  if (!dados || dados.ok === false) throw new Error((dados && dados.error) || 'Resposta inválida da planilha.');
   ocupadas = {};
-  (data || []).forEach((row) => {
-    ocupadas[row.data] = ocupadas[row.data] || { perto: 0, longe: 0 };
-    ocupadas[row.data][row.area] = row.mesas_ocupadas;
+  Object.keys(dados.ocupadas || {}).forEach((isoData) => {
+    ocupadas[isoData] = {
+      perto: dados.ocupadas[isoData].perto || 0,
+      longe: dados.ocupadas[isoData].longe || 0,
+    };
   });
-}
-
-async function carregarProgramacao() {
-  const { data, error } = await supabaseClient
-    .from('programacao')
-    .select('data, titulo, descricao');
-  if (error) throw error;
   programacao = {};
-  (data || []).forEach((row) => {
-    programacao[row.data] = { titulo: row.titulo, descricao: row.descricao || '' };
+  Object.keys(dados.programacao || {}).forEach((isoData) => {
+    programacao[isoData] = {
+      titulo: dados.programacao[isoData].titulo,
+      descricao: dados.programacao[isoData].descricao || '',
+    };
   });
 }
 
@@ -495,24 +495,34 @@ async function enviarReserva(e) {
   const resumo = resumoLinhas.join('\n');
 
   try {
-    if (supabaseOk) {
-      const { data, error } = await supabaseClient.rpc('reservar', {
-        p_data: dataVal,
-        p_horario: `${horario}:00`,
-        p_nome: nome,
-        p_cpf: cpf,
-        p_telefone: telefone,
-        p_area: area,
-        p_pessoas: pessoas,
-        p_aniversario: aniversario,
+    if (planilhaOk) {
+      const url = (typeof APPS_SCRIPT_URL !== 'undefined' ? APPS_SCRIPT_URL : '').trim();
+      // Content-Type text/plain evita o preflight de CORS no Apps Script.
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          data: dataVal,
+          horario,
+          nome,
+          cpf,
+          telefone,
+          area,
+          pessoas,
+          aniversario,
+          maiores: true,
+        }),
       });
-      if (error) throw error;
-      const codigo = String(data).slice(0, 8).toUpperCase();
-      await carregarDisponibilidade();
+      const resultado = await resp.json();
+      if (!resultado || resultado.ok !== true) {
+        throw new Error((resultado && resultado.error) || 'Não foi possível registrar a reserva.');
+      }
+      const codigo = String(resultado.codigo).toUpperCase();
+      try { await carregarDisponibilidade(); } catch (e) { /* mantém os dados atuais */ }
       renderCalendario();
       mostrarResultado(
         `<h3>Reserva recebida! 🎉</h3>` +
-        `<p>Seu pedido foi registrado. <strong>Código da reserva: ${escapeHtml(codigo)}</strong> — guarde esse código e apresente na chegada.</p>` +
+        `<p>Seu pedido foi registrado na planilha do bar e está <strong>pendente de confirmação</strong>. <strong>Código da reserva: ${escapeHtml(codigo)}</strong> — guarde esse código e apresente na chegada.</p>` +
         `<p>A mesa fica segurada até ${HORARIOS[d.getDay()].limite}. Chegue dentro do horário para garantir seu lugar.</p>` +
         `<pre>${escapeHtml(resumo)}</pre>` +
         `<p class="muted">Qualquer dúvida, fale com o bar pelo Instagram @guarapas.bar.</p>`
@@ -523,11 +533,11 @@ async function enviarReserva(e) {
       atualizarBeneficio();
       atualizarResumoSelecao();
     } else {
-      // Sem Supabase: não fingir que salvou. Gera o resumo para o
+      // Sem a planilha ligada: não fingir que salvou. Gera o resumo para o
       // cliente enviar pelo Instagram, onde o bar confirma.
       mostrarResultado(
         `<h3>Pedido pronto para enviar</h3>` +
-        `<p>O site ainda não está ligado ao banco de reservas, então este pedido <strong>não foi salvo automaticamente</strong>. Envie o resumo abaixo pelo Instagram e o bar confirma sua reserva por lá.</p>` +
+        `<p>O site ainda não está ligado à planilha de reservas, então este pedido <strong>não foi salvo automaticamente</strong>. Envie o resumo abaixo pelo Instagram e o bar confirma sua reserva por lá.</p>` +
         `<pre id="resumoTexto">${escapeHtml(resumo)}</pre>` +
         `<div class="resultado-botoes">` +
         `<button type="button" class="btn btn-secundario" id="btnCopiar">Copiar resumo</button>` +
@@ -626,9 +636,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     r.addEventListener('change', atualizarResumoSelecao));
   $('formReserva').addEventListener('submit', enviarReserva);
 
-  await initSupabase();
-  if (!supabaseOk) {
-    const aviso = $('avisoSupabase');
+  await initPlanilha();
+  if (!planilhaOk) {
+    const aviso = $('avisoPlanilha');
     aviso.hidden = false;
   }
   renderCalendario();

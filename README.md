@@ -17,8 +17,9 @@ Site público de reservas do Guarapas Bar e Espetaria (Av. Guarapari, 646 — Sa
 |---|---|
 | `index.html` | Página inteira (estrutura + CSS). A logo está embutida em base64, então não precisa de arquivo de imagem separado. |
 | `app.js` | Calendário, disponibilidade, validação do formulário e envio da reserva. |
-| `config.js` | URL e chave pública do Supabase (começa vazia). |
-| `supabase/schema.sql` | Tabelas, segurança e função de reserva para rodar no Supabase. |
+| `config.js` | URL do aplicativo da Web da planilha (começa vazia). |
+| `apps-script/Code.gs` | Código do Google Apps Script que lê e grava na planilha (disponibilidade, programação e reservas). |
+| `supabase/schema.sql` | **Descontinuado e sem uso** — ficou de uma versão anterior do projeto, que usava Supabase. Não apague por aqui; só não use. |
 | `README.md` | Este arquivo. |
 
 ## 1. Publicar no GitHub Pages
@@ -34,50 +35,56 @@ Site público de reservas do Guarapas Bar e Espetaria (Av. Guarapari, 646 — Sa
 
 > O repositório ser público não deixa ninguém mexer no site: só o dono da conta (e quem ele adicionar como colaborador) pode alterar os arquivos. Visitantes só leem a página.
 
-## 2. Criar o Supabase e ligar o banco
+## 2. A planilha é o único banco de dados (sem Supabase)
 
-Sem este passo, o site **continua funcionando**, mas não salva reservas: ele mostra o calendário com a disponibilidade conhecida e gera um resumo para o cliente enviar pelo Instagram, avisando que a reserva será confirmada pelo bar.
+O site usa **somente** a planilha do Google como banco de dados. Não há Supabase neste projeto — o arquivo `supabase/schema.sql` ficou de uma versão anterior e **não é usado**.
 
-Com o Supabase ligado, as reservas são salvas de verdade e o calendário passa a mostrar a disponibilidade atualizada para todo mundo.
+A planilha é a **"CONTROLE DE RESERVA - GUARAPAS 2.0 (Google Planilhas)"**, ID `1OVJnHPcZVMLlexUeDqOZLILuu1yZvhZ-O3Ztv-YmRAY`, convertida do Excel de controle do bar. Ela tem:
 
-1. Crie uma conta/projeto gratuito em https://supabase.com (projeto novo, região mais próxima do Brasil).
-2. No projeto, abra **SQL Editor > New query**, cole o conteúdo de `supabase/schema.sql` e rode (**Run**). Ele cria:
-   - a tabela `reservas` (data, horário, nome, CPF, telefone, área, pessoas, mesas, aniversário, status e `synced_to_drive`);
-   - a tabela `programacao` (data, título, descrição);
-   - as políticas de segurança (a chave pública só pode criar reservas e ler programação/disponibilidade — **não lê CPF, telefone ou nome de outros clientes**);
-   - a visão `disponibilidade` (só contagens de mesas por dia/área);
-   - a função `reservar`, que confere o limite de mesas dentro da mesma transação e recusa overbooking.
-3. Em **Settings > API**, copie a **Project URL** e a chave **anon public**.
-4. Abra `config.js` e preencha:
+- Uma aba por mês, com o mês atual primeiro (Dez 2026, Nov 2026, …, Ago 2025), mais as abas Resumo por mês, Freelas, Verificar - NÃO APAGAR e Como foi organizado. **Não mexa nos dados que já estão lá.**
+- Colunas A–F em cada aba de mês (as de sempre): DATA, DIA DA SEMANA, PERTO OU LONGE DA BANDA, NÚMERO DE PESSOAS, NOME, ANIVERSÁRIO.
+- Colunas G–K em cada aba de mês (novas, para as reservas do site): Telefone, CPF, Origem, Status, Código.
+- Aba **Programacao** (DATA | TITULO | DESCRICAO), vazia por enquanto — o Pedro envia a programação depois e ela é cadastrada lá.
+
+### Como o site fala com a planilha
+
+Um Google Apps Script ligado à planilha faz o meio de campo (`apps-script/Code.gs`):
+
+- `doGet?action=disponibilidade` — lê **todas** as abas de mês, soma as mesas ocupadas por dia e área (perto = texto com "perto"; longe = "longe", "distante" ou "inferior"; 2 mesas quando a reserva é de 26 a 40 pessoas ou o texto indica "2 de" / "2/") e devolve também a programação da aba Programacao. É daí que o calendário do site tira a disponibilidade.
+- `doPost` — recebe a reserva, valida tudo (data futura, dia aberto, horário até o limite, CPF válido, telefone com DDD, 1 a 40 pessoas, todos maiores de 18 anos) e, com `LockService` (trava para uma reserva por vez), confere o limite de mesas **dentro da trava** (5 perto do palco / 3 longe do palco por dia) antes de gravar. Se não houver mesa, devolve o erro e não grava nada.
+- A reserva gravada cai na aba do mês da data, com Origem = **Site**, Status = **Pendente** e um Código de 8 letras/números. **O bar precisa confirmar cada reserva** — é só trocar o Status na planilha (ex.: de "Pendente" para "Confirmado"). A aba do mês é criada automaticamente se ainda não existir (com o cabeçalho A–K).
+
+### Publicar o Apps Script (o Pedro precisa fazer isto uma vez)
+
+1. Abra a planilha no Google Planilhas, na conta do bar.
+2. Menu **Extensões > Apps Script**. Apague o conteúdo de `Code.gs` e cole o arquivo `apps-script/Code.gs` deste repositório.
+3. Clique em **Implantar (Deploy) > Nova implantação (New deployment)**.
+4. Tipo: **Aplicativo da Web (Web app)**.
+5. **Executar como: Eu (Me)**.
+6. **Quem tem acesso: Qualquer pessoa (Anyone)**.
+7. Clique em **Implantar (Deploy)** e copie a URL que termina em `/exec`.
+8. Abra `config.js` e preencha:
    ```js
-   const SUPABASE_URL = "https://seu-projeto.supabase.co";
-   const SUPABASE_ANON_KEY = "sua-chave-anon-public";
+   const APPS_SCRIPT_URL = "https://script.google.com/macros/s/SEU-ID/exec";
    ```
-   **Nunca** coloque a chave `service_role` aqui — ela é secreta e dá acesso total ao banco.
-5. Suba o `config.js` atualizado para o GitHub. Pronto: o site passa a salvar.
+   **Só essa URL** — não há senha nem chave secreta para colocar aqui.
+9. Suba o `config.js` atualizado para o GitHub. Pronto: o site passa a ler a disponibilidade da planilha e a salvar as reservas nela.
+
+Sem este passo, o site **continua funcionando**, mas não salva reservas: ele mostra o calendário com a disponibilidade conhecida (foto de 11/12/2026) e gera um resumo para o cliente enviar pelo Instagram, avisando que a reserva será confirmada pelo bar.
 
 ### Programação do dia
 
-A programação vem da tabela `programacao` do Supabase. Enquanto não houver nada cadastrado, o calendário mostra **"Programação a confirmar"** — nenhum nome de atração é inventado. Para cadastrar, no SQL Editor:
+A programação vem da aba **Programacao** da planilha. Enquanto não houver nada cadastrado, o calendário mostra **"Programação a confirmar"** — nenhum nome de atração é inventado. Para cadastrar, é só escrever na aba: DATA (dd/mm/aaaa), TITULO e DESCRICAO.
 
-```sql
-insert into programacao (data, titulo, descricao)
-values ('2026-12-18', 'Sexta de música ao vivo', 'Show a partir das 19h');
-```
+## 3. Reservas que chegam pelo site
 
-## 3. Sincronização com a planilha do Drive
+Não há sincronização separada: a planilha **é** o banco. O fluxo é direto:
 
-A planilha de controle do bar continua sendo o arquivo Excel **CONTROLE DE RESERVA - GUARAPAS 2.0.xlsx** no Google Drive (uma aba por mês, mês atual primeiro).
+1. O cliente preenche o formulário no site.
+2. O Apps Script valida e grava a reserva na aba do mês, com Origem = Site, Status = Pendente e um código.
+3. A equipe vê a reserva na planilha, confirma com o cliente e troca o Status.
 
-A sincronização é feita por um robô agendado (fora do site, no computador do assistente do bar), nesta ordem:
-
-1. Lê as reservas novas no Supabase onde `synced_to_drive = false`.
-2. Baixa o Excel do Drive.
-3. Adiciona cada reserva na aba do mês correspondente (ex.: Dez 2026), com data, dia da semana, área, número de pessoas, nome e aniversário.
-4. Sobe o arquivo atualizado de volta para o Drive, mantendo o mesmo nome e link.
-5. Marca essas reservas como `synced_to_drive = true` no Supabase.
-
-A planilha continua sendo a fonte de controle da equipe. O fluxo é num sentido só (site → Supabase → planilha) para ninguém sobrescrever a edição do outro: se a equipe editar a planilha na mão, a sincronização não apaga essa edição — ela só acrescenta as reservas novas vindas do site.
+A equipe continua editando a planilha na mão normalmente (reservas por Instagram, telefone, etc.) — o site lê essas reservas também, porque a disponibilidade é calculada a partir de todas as linhas das abas de mês. A única regra é não apagar as colunas G–K nem mudar o cabeçalho das abas de mês.
 
 ## Dúvidas frequentes
 
