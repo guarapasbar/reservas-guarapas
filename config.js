@@ -24,4 +24,4 @@
 // e gera um resumo da reserva para o cliente enviar pelo Instagram —
 // sem fingir que a reserva foi salva.
 
-const APPS_SCRIPT_URL = "";
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzwCXFwR7FpHgQiiTADK9ud_oGUT7Id9KWq1QnSPzwTnG2RDze1OUdAxf37vjcWY3ib/exec";
