@@ -458,6 +458,7 @@ async function enviarReserva(e) {
   if (telefone.replace(/\D/g, '').length < 10) return mostrarErro('Informe o telefone com DDD (ex.: (31) 99999-9999).');
   if (!area) return mostrarErro('Escolha a área: perto do palco ou longe do palco.');
   if (!pessoas || pessoas < 1 || pessoas > 40) return mostrarErro('A quantidade de pessoas deve ser de 1 a 40.');
+  if (!$('campoMaiores').checked) return mostrarErro('Não fazemos reservas com menores de 18 anos. Confirme que todos os convidados são maiores de 18 anos.');
 
   const mesas = mesasNecessarias(pessoas);
   const vagasArea = vagas(dataVal, area);
@@ -486,6 +487,7 @@ async function enviarReserva(e) {
     `Área: ${area === 'perto' ? 'Perto do palco' : 'Longe do palco'}`,
     `Pessoas: ${pessoas} (${mesas} mesa${mesas > 1 ? 's' : ''})`,
     `Aniversário/comemoração: ${aniversario ? 'Sim' : 'Não'}`,
+    `Todos os convidados maiores de 18 anos: Sim`,
   ];
   if (aniversario && pessoas >= 15) {
     resumoLinhas.push(`Benefício: R$ 100 em consumação, a confirmar com ao menos 15 presentes por volta das ${horaCheckBeneficio(dataVal)}.`);

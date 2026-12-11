@@ -355,9 +355,9 @@
       </div>
     </div>
     <div id="idadeMenor" hidden>
-      <h1>Entrada só com os pais ou responsáveis</h1>
-      <p>A entrada e a permanência de menores de 18 anos só são permitidas quando o menor está acompanhado dos pais ou dos responsáveis legais, que também devem permanecer no local.</p>
-      <p class="muted">Se você é menor de 18 anos, peça para um responsável fazer a reserva e acompanhar você no dia.</p>
+      <h1>Não fazemos reservas para menores de 18 anos</h1>
+      <p>Não fazemos reservas com menores de 18 anos, pois todos os menores presentes precisariam estar acompanhados dos seus pais ou responsáveis legais, que também deveriam permanecer no local.</p>
+      <p class="muted">As reservas são apenas para maiores de 18 anos.</p>
     </div>
   </div>
 </div>
@@ -474,6 +474,11 @@
             <input type="checkbox" id="campoAniversario">
             É aniversário / comemoração?
           </label>
+          <label class="check-linha">
+            <input type="checkbox" id="campoMaiores" required>
+            Confirmo que todos os convidados são maiores de 18 anos.
+          </label>
+          <p class="muted" style="margin:6px 0 0;font-size:.85rem">Não fazemos reservas com menores de 18 anos.</p>
           <div class="beneficio" id="beneficioBox" hidden></div>
 
           <div class="erro" id="formErro" hidden></div>
@@ -524,7 +529,7 @@
         </details>
         <details class="regra">
           <summary><span class="regra-num">8</span><span class="regra-titulo">Menores de 18 anos</span><span class="regra-seta" aria-hidden="true">›</span></summary>
-          <p>a entrada e a permanência de menores de 18 anos só serão permitidas caso o menor esteja acompanhado dos pais ou dos responsáveis legais (aqueles que possuem a guarda do menor), que também devem permanecer no local.</p>
+          <p>não fazemos reservas para menores de 18 anos. Como todos os menores presentes precisariam estar acompanhados dos seus pais ou responsáveis legais (aqueles que possuem a guarda do menor), que também deveriam permanecer no local, preferimos não fazer reservas com menores de idade.</p>
         </details>
         <details class="regra">
           <summary><span class="regra-num">9</span><span class="regra-titulo">Lotação</span><span class="regra-seta" aria-hidden="true">›</span></summary>
@@ -549,7 +554,7 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
