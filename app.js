@@ -162,6 +162,15 @@ function renderCalendario() {
     const passado = key < hoje;
     const prog = programacao[key];
 
+    // Dias passados não aparecem: viram células vazias, sem texto.
+    if (passado) {
+      const vazio = document.createElement('div');
+      vazio.className = 'cal-dia vazio';
+      vazio.setAttribute('aria-hidden', 'true');
+      grade.appendChild(vazio);
+      continue;
+    }
+
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'cal-dia';
@@ -195,14 +204,114 @@ function renderCalendario() {
     el.innerHTML =
       `<span class="cal-num">${dia}</span>` +
       `<span class="cal-status">${status}</span>` +
-      `<span class="cal-vagas">${vagasTxt}</span>` +
-      `<span class="cal-prog">${prog ? escapeHtml(prog.titulo) : 'Programação a confirmar'}</span>`;
+      `<span class="cal-vagas">${vagasTxt}</span>`;
 
     el.addEventListener('click', () => selecionarData(key));
     grade.appendChild(el);
   }
 
   atualizarPainelDia();
+  renderDiasLista();
+  atualizarVagasArea();
+  atualizarResumoSelecao();
+}
+
+const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+/* Seletor de dias para celular: carrossel horizontal com os próximos
+   30 dias abertos. Cada chip mostra só semana, data e vagas — sem
+   repetir a programação em cada célula. */
+function renderDiasLista() {
+  const lista = $('diasLista');
+  if (!lista) return;
+  lista.innerHTML = '';
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  for (let off = 0; off < 30; off++) {
+    const d = new Date(hoje);
+    d.setDate(d.getDate() + off);
+    if (!diaAberto(d)) continue;
+    const key = iso(d);
+    const vp = Math.max(vagas(key, 'perto'), 0);
+    const vl = Math.max(vagas(key, 'longe'), 0);
+    const total = vp + vl;
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'dia-chip';
+    el.dataset.data = key;
+    el.setAttribute('role', 'option');
+    el.setAttribute('aria-selected', key === dataSelecionada ? 'true' : 'false');
+    let cls, rotulo;
+    if (total <= 0) {
+      cls = 'esgotado';
+      rotulo = 'Esgotado';
+      el.disabled = true;
+    } else if (total <= 2) {
+      cls = 'poucas';
+      rotulo = `${vp} perto · ${vl} longe`;
+    } else {
+      cls = 'disponivel';
+      rotulo = `${vp} perto · ${vl} longe`;
+    }
+    el.classList.add(cls);
+    if (key === dataSelecionada) el.classList.add('selecionado');
+    const ehHoje = key === hojeISO();
+    el.innerHTML =
+      `<span class="dia-chip-semana">${DIAS_CURTOS[d.getDay()]}${ehHoje ? ' • hoje' : ''}</span>` +
+      `<span class="dia-chip-num">${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}</span>` +
+      `<span class="dia-chip-vagas">${rotulo}</span>`;
+    el.addEventListener('click', () => selecionarData(key));
+    lista.appendChild(el);
+  }
+}
+
+/* Resumo da seleção (fixo acima do formulário) + indicador de passos. */
+function atualizarVagasArea() {
+  const vpEl = $('vagasPerto');
+  const vlEl = $('vagasLonge');
+  if (!vpEl || !vlEl) return;
+  if (!dataSelecionada) {
+    vpEl.textContent = '5 mesas por dia';
+    vlEl.textContent = '3 mesas por dia';
+    return;
+  }
+  const vp = vagas(dataSelecionada, 'perto');
+  const vl = vagas(dataSelecionada, 'longe');
+  vpEl.textContent = vp > 0 ? `${vp} de 5 livres no dia` : 'Esgotado no dia';
+  vlEl.textContent = vl > 0 ? `${vl} de 3 livres no dia` : 'Esgotado no dia';
+}
+
+function atualizarResumoSelecao() {
+  const el = $('resumoSelecao');
+  if (!el) return;
+  if (!dataSelecionada) {
+    el.innerHTML = '<strong>Passo 1 — escolha o dia:</strong> <span>Escolha um dia no calendário acima.</span>';
+  } else {
+    const d = parseISO(dataSelecionada);
+    const area = document.querySelector('input[name="area"]:checked')?.value;
+    const pessoas = parseInt($('campoPessoas').value, 10) || 0;
+    let t = `${DIAS_CURTOS[d.getDay()]} ${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')} · mesa segurada até ${HORARIOS[d.getDay()].limite}`;
+    if (area) t += ` · ${area === 'perto' ? 'Perto do palco' : 'Longe do palco'}`;
+    if (pessoas > 0) t += ` · ${pessoas} pessoa${pessoas > 1 ? 's' : ''}`;
+    el.innerHTML = `<strong>Sua reserva:</strong> <span>${escapeHtml(t)}</span>`;
+  }
+  atualizarPassos();
+}
+
+function atualizarPassos() {
+  const passos = document.querySelectorAll('.passo');
+  if (!passos.length) return;
+  const area = document.querySelector('input[name="area"]:checked');
+  const pessoas = parseInt($('campoPessoas').value, 10) || 0;
+  const dadosOk =
+    $('campoNome').value.trim().length >= 3 &&
+    $('campoCpf').value.replace(/\D/g, '').length === 11 &&
+    $('campoTelefone').value.replace(/\D/g, '').length >= 10;
+  const estados = [!!dataSelecionada, !!(area && pessoas > 0), dadosOk];
+  passos.forEach((p, i) => {
+    p.classList.toggle('feito', estados[i]);
+    p.classList.toggle('ativo', !estados[i] && (i === 0 || estados[i - 1]));
+  });
 }
 
 function escapeHtml(s) {
@@ -237,7 +346,12 @@ function selecionarData(key) {
   atualizarHorarios();
   atualizarBeneficio();
   renderCalendario();
-  $('formReserva').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  atualizarResumoSelecao();
+  if (window.innerWidth <= 640) {
+    $('diaInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else {
+    $('formReserva').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 /* ---------- Formulário ---------- */
@@ -405,6 +519,7 @@ async function enviarReserva(e) {
       dataSelecionada = null;
       atualizarHorarios();
       atualizarBeneficio();
+      atualizarResumoSelecao();
     } else {
       // Sem Supabase: não fingir que salvou. Gera o resumo para o
       // cliente enviar pelo Instagram, onde o bar confirma.
@@ -466,6 +581,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (calendarioMes < new Date(2026, 11, 1)) calendarioMes = new Date(2026, 11, 1);
 
   $('calAnterior').addEventListener('click', () => {
+    const agora = new Date();
+    const mesAtual = new Date(agora.getFullYear(), agora.getMonth(), 1);
+    if (calendarioMes <= mesAtual) return;
     calendarioMes = new Date(calendarioMes.getFullYear(), calendarioMes.getMonth() - 1, 1);
     renderCalendario();
   });
@@ -491,12 +609,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     atualizarHorarios();
     atualizarBeneficio();
     renderCalendario();
+    atualizarResumoSelecao();
   });
 
   $('campoCpf').addEventListener('input', (e) => { e.target.value = mascaraCPF(e.target.value); });
   $('campoTelefone').addEventListener('input', (e) => { e.target.value = mascaraTelefone(e.target.value); });
   $('campoPessoas').addEventListener('input', atualizarBeneficio);
+  $('campoPessoas').addEventListener('input', atualizarResumoSelecao);
   $('campoAniversario').addEventListener('change', atualizarBeneficio);
+  $('campoNome').addEventListener('input', atualizarPassos);
+  $('campoCpf').addEventListener('input', atualizarPassos);
+  $('campoTelefone').addEventListener('input', atualizarPassos);
+  document.querySelectorAll('input[name="area"]').forEach((r) =>
+    r.addEventListener('change', atualizarResumoSelecao));
   $('formReserva').addEventListener('submit', enviarReserva);
 
   await initSupabase();
