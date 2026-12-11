@@ -1,0 +1,509 @@
+/* Guarapas Bar e Espetaria — lógica do site de reservas
+   Sem build: HTML + CSS + este arquivo + config.js.
+   - Calendário com disponibilidade por área (5 perto / 3 longe).
+   - Formulário com validação e trava de mesas.
+   - Se o Supabase estiver configurado em config.js, salva de verdade
+     (função `reservar`, atômica). Se não estiver, gera um resumo para
+     enviar pelo Instagram, sem fingir que salvou. */
+
+'use strict';
+
+/* ---------- Dados fixos da casa ---------- */
+
+const LIMITES = { perto: 5, longe: 3 };
+
+// Horários de funcionamento (dia da semana JS: 0=dom, 1=seg, ..., 6=sáb)
+const HORARIOS = {
+  0: { abre: '14:00', fecha: '21:30', limite: '18:00', label: 'Domingo' },
+  3: { abre: '17:30', fecha: '00:00', limite: '19:30', label: 'Quarta-feira' },
+  4: { abre: '17:30', fecha: '00:00', limite: '19:30', label: 'Quinta-feira' },
+  5: { abre: '17:30', fecha: '02:30', limite: '19:30', label: 'Sexta-feira' },
+  6: { abre: '15:30', fecha: '00:00', limite: '19:30', label: 'Sábado' },
+};
+
+// Mesas já ocupadas em 11/12/2026, conforme a planilha de controle
+// do bar (foto de 2026-12-11). Usado só quando o Supabase NÃO está
+// configurado. Quando o Supabase está configurado, a disponibilidade
+// vem da visão `disponibilidade` do banco, que é a fonte atualizada.
+const SNAPSHOT_OCUPADAS = {
+  '2026-12-11': { perto: 4, longe: 3 },
+  '2026-12-12': { perto: 5, longe: 1 },
+  '2026-12-13': { perto: 0, longe: 1 },
+  '2026-12-18': { perto: 1, longe: 0 },
+  '2026-12-19': { perto: 2, longe: 0 },
+};
+
+/* ---------- Estado ---------- */
+
+let supabaseClient = null;
+let supabaseOk = false;
+let ocupadas = {};      // 'AAAA-MM-DD' -> { perto: n, longe: n }
+let programacao = {};   // 'AAAA-MM-DD' -> { titulo, descricao }
+let calendarioMes = null; // Date do 1º dia do mês exibido
+let dataSelecionada = null;
+
+/* ---------- Utilidades ---------- */
+
+const $ = (id) => document.getElementById(id);
+
+function iso(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseISO(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function hojeISO() {
+  return iso(new Date());
+}
+
+function diaAberto(d) {
+  return !!HORARIOS[d.getDay()];
+}
+
+function mesasNecessarias(pessoas) {
+  return pessoas <= 25 ? 1 : 2;
+}
+
+function vagas(isoData, area) {
+  const usadas = (ocupadas[isoData] || { perto: 0, longe: 0 })[area] || 0;
+  return LIMITES[area] - usadas;
+}
+
+function fmtDataBR(isoData) {
+  const d = parseISO(isoData);
+  return d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+}
+
+function horaCheckBeneficio(isoData) {
+  // Conferência ~1h após o limite de segurar a mesa.
+  const dow = parseISO(isoData).getDay();
+  return dow === 0 ? '19:00' : '20:30';
+}
+
+/* ---------- Supabase ---------- */
+
+async function initSupabase() {
+  const url = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '').trim();
+  const key = (typeof SUPABASE_ANON_KEY !== 'undefined' ? SUPABASE_ANON_KEY : '').trim();
+  if (!url || !key || !window.supabase) {
+    supabaseOk = false;
+    ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
+    return;
+  }
+  try {
+    supabaseClient = window.supabase.createClient(url, key);
+    supabaseOk = true;
+    await carregarDisponibilidade();
+    await carregarProgramacao();
+  } catch (e) {
+    console.error('Supabase indisponível, usando dados locais.', e);
+    supabaseOk = false;
+    ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
+  }
+}
+
+async function carregarDisponibilidade() {
+  const { data, error } = await supabaseClient
+    .from('disponibilidade')
+    .select('data, area, mesas_ocupadas');
+  if (error) throw error;
+  ocupadas = {};
+  (data || []).forEach((row) => {
+    ocupadas[row.data] = ocupadas[row.data] || { perto: 0, longe: 0 };
+    ocupadas[row.data][row.area] = row.mesas_ocupadas;
+  });
+}
+
+async function carregarProgramacao() {
+  const { data, error } = await supabaseClient
+    .from('programacao')
+    .select('data, titulo, descricao');
+  if (error) throw error;
+  programacao = {};
+  (data || []).forEach((row) => {
+    programacao[row.data] = { titulo: row.titulo, descricao: row.descricao || '' };
+  });
+}
+
+/* ---------- Calendário ---------- */
+
+const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+function renderCalendario() {
+  const ano = calendarioMes.getFullYear();
+  const mes = calendarioMes.getMonth();
+  $('calTitulo').textContent = `${MESES_PT[mes][0].toUpperCase()}${MESES_PT[mes].slice(1)} de ${ano}`;
+
+  const grade = $('calGrade');
+  grade.querySelectorAll('.cal-dia').forEach((el) => el.remove());
+
+  const primeiro = new Date(ano, mes, 1);
+  const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+  const inicio = primeiro.getDay(); // 0 = domingo
+  const hoje = hojeISO();
+
+  for (let i = 0; i < inicio; i++) {
+    const vazio = document.createElement('div');
+    vazio.className = 'cal-dia vazio';
+    grade.appendChild(vazio);
+  }
+
+  for (let dia = 1; dia <= diasNoMes; dia++) {
+    const d = new Date(ano, mes, dia);
+    const key = iso(d);
+    const aberto = diaAberto(d);
+    const passado = key < hoje;
+    const prog = programacao[key];
+
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'cal-dia';
+    el.dataset.data = key;
+
+    let status, vagasTxt;
+    if (!aberto) {
+      el.classList.add('fechado');
+      status = 'Fechado';
+      vagasTxt = 'segunda/terça';
+    } else if (passado) {
+      el.classList.add('passado');
+      status = 'Dia passado';
+      vagasTxt = '—';
+    } else {
+      const vp = vagas(key, 'perto');
+      const vl = vagas(key, 'longe');
+      if (vp <= 0 && vl <= 0) {
+        el.classList.add('esgotado');
+        status = 'Esgotado';
+      } else {
+        el.classList.add('disponivel');
+        status = 'Disponível';
+      }
+      vagasTxt = `Perto ${Math.max(vp, 0)}/5 · Longe ${Math.max(vl, 0)}/3`;
+    }
+    if (key === hoje) el.classList.add('hoje');
+    if (key === dataSelecionada) el.classList.add('selecionado');
+    if (passado || !aberto) el.disabled = true;
+
+    el.innerHTML =
+      `<span class="cal-num">${dia}</span>` +
+      `<span class="cal-status">${status}</span>` +
+      `<span class="cal-vagas">${vagasTxt}</span>` +
+      `<span class="cal-prog">${prog ? escapeHtml(prog.titulo) : 'Programação a confirmar'}</span>`;
+
+    el.addEventListener('click', () => selecionarData(key));
+    grade.appendChild(el);
+  }
+
+  atualizarPainelDia();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function atualizarPainelDia() {
+  const painel = $('diaInfo');
+  if (!dataSelecionada) {
+    painel.innerHTML = '<p class="muted">Toque em um dia do calendário para ver a programação e as vagas, ou escolha a data no formulário.</p>';
+    return;
+  }
+  const d = parseISO(dataSelecionada);
+  const h = HORARIOS[d.getDay()];
+  const prog = programacao[dataSelecionada];
+  const vp = vagas(dataSelecionada, 'perto');
+  const vl = vagas(dataSelecionada, 'longe');
+  painel.innerHTML =
+    `<h3>${fmtDataBR(dataSelecionada)}</h3>` +
+    `<p><strong>Funcionamento:</strong> ${h.abre} às ${h.fecha} · reservas seguradas até ${h.limite}</p>` +
+    `<p><strong>Programação:</strong> ${prog ? escapeHtml(prog.titulo) + (prog.descricao ? ' — ' + escapeHtml(prog.descricao) : '') : 'Programação a confirmar'}</p>` +
+    `<p class="vagas-linha"><span class="chip ${vp > 0 ? 'ok' : 'off'}">Perto do palco: ${Math.max(vp, 0)} de 5 mesas livres</span> ` +
+    `<span class="chip ${vl > 0 ? 'ok' : 'off'}">Longe do palco: ${Math.max(vl, 0)} de 3 mesas livres</span></p>`;
+}
+
+function selecionarData(key) {
+  dataSelecionada = key;
+  const input = $('campoData');
+  input.value = key;
+  atualizarHorarios();
+  atualizarBeneficio();
+  renderCalendario();
+  $('formReserva').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ---------- Formulário ---------- */
+
+function atualizarHorarios() {
+  const sel = $('campoHorario');
+  const dataVal = $('campoData').value;
+  sel.innerHTML = '<option value="">Escolha o horário</option>';
+  if (!dataVal) return;
+  const d = parseISO(dataVal);
+  const h = HORARIOS[d.getDay()];
+  if (!h) return;
+  const [ah, am] = h.abre.split(':').map(Number);
+  const [lh, lm] = h.limite.split(':').map(Number);
+  let t = ah * 60 + am;
+  const fim = lh * 60 + lm;
+  while (t <= fim) {
+    const hh = String(Math.floor(t / 60)).padStart(2, '0');
+    const mm = String(t % 60).padStart(2, '0');
+    const opt = document.createElement('option');
+    opt.value = `${hh}:${mm}`;
+    opt.textContent = `${hh}:${mm}`;
+    sel.appendChild(opt);
+    t += 30;
+  }
+}
+
+function atualizarBeneficio() {
+  const box = $('beneficioBox');
+  const pessoas = parseInt($('campoPessoas').value, 10) || 0;
+  const ehAniv = $('campoAniversario').checked;
+  const dataVal = $('campoData').value;
+  if (ehAniv && pessoas >= 15 && dataVal) {
+    box.hidden = false;
+    box.innerHTML =
+      `<strong>Você ganha R$ 100 em consumação!</strong> O desconto é aplicado no fechamento da conta. ` +
+      `A conferência do número de convidados acontece por volta das ${horaCheckBeneficio(dataVal)} ` +
+      `(cerca de 1 hora após o horário limite da reserva), e é preciso haver ao menos 15 convidados presentes nesse momento para confirmar o benefício.`;
+  } else {
+    box.hidden = true;
+    box.innerHTML = '';
+  }
+}
+
+function validarCPF(cpf) {
+  const n = cpf.replace(/\D/g, '');
+  if (n.length !== 11 || /^(\d)\1{10}$/.test(n)) return false;
+  let soma = 0;
+  for (let i = 0; i < 9; i++) soma += parseInt(n[i], 10) * (10 - i);
+  let resto = (soma * 10) % 11;
+  if (resto === 10) resto = 0;
+  if (resto !== parseInt(n[9], 10)) return false;
+  soma = 0;
+  for (let i = 0; i < 10; i++) soma += parseInt(n[i], 10) * (11 - i);
+  resto = (soma * 10) % 11;
+  if (resto === 10) resto = 0;
+  return resto === parseInt(n[10], 10);
+}
+
+function mascaraCPF(v) {
+  const n = v.replace(/\D/g, '').slice(0, 11);
+  return n.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+
+function mascaraTelefone(v) {
+  const n = v.replace(/\D/g, '').slice(0, 11);
+  if (n.length <= 10) return n.replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2');
+  return n.replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
+}
+
+function mostrarErro(msg) {
+  const el = $('formErro');
+  el.hidden = !msg;
+  el.textContent = msg || '';
+}
+
+function mostrarResultado(html) {
+  const el = $('resultado');
+  el.hidden = false;
+  el.innerHTML = html;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function enviarReserva(e) {
+  e.preventDefault();
+  mostrarErro('');
+
+  const dataVal = $('campoData').value;
+  const horario = $('campoHorario').value;
+  const nome = $('campoNome').value.trim();
+  const cpf = $('campoCpf').value.trim();
+  const telefone = $('campoTelefone').value.trim();
+  const area = document.querySelector('input[name="area"]:checked')?.value;
+  const pessoas = parseInt($('campoPessoas').value, 10);
+  const aniversario = $('campoAniversario').checked;
+
+  if (!dataVal) return mostrarErro('Escolha a data da reserva no calendário ou no campo de data.');
+  const d = parseISO(dataVal);
+  if (dataVal < hojeISO()) return mostrarErro('A data precisa ser hoje ou uma data futura.');
+  if (!diaAberto(d)) return mostrarErro('O bar não abre às segundas e terças-feiras. Escolha de quarta a domingo.');
+  if (!horario) return mostrarErro('Escolha o horário da reserva.');
+  if (nome.length < 3) return mostrarErro('Informe o nome completo.');
+  if (!validarCPF(cpf)) return mostrarErro('CPF inválido. Confira os números digitados.');
+  if (telefone.replace(/\D/g, '').length < 10) return mostrarErro('Informe o telefone com DDD (ex.: (31) 99999-9999).');
+  if (!area) return mostrarErro('Escolha a área: perto do palco ou longe do palco.');
+  if (!pessoas || pessoas < 1 || pessoas > 40) return mostrarErro('A quantidade de pessoas deve ser de 1 a 40.');
+
+  const mesas = mesasNecessarias(pessoas);
+  const vagasArea = vagas(dataVal, area);
+  if (mesas > vagasArea) {
+    const outra = area === 'perto' ? 'longe' : 'perto';
+    const vagasOutra = vagas(dataVal, outra);
+    const nomeArea = area === 'perto' ? 'perto do palco' : 'longe do palco';
+    const nomeOutra = outra === 'perto' ? 'perto do palco' : 'longe do palco';
+    let sugestao = `Não há mesas ${nomeArea} suficientes para ${pessoas} pessoas nessa data (seriam ${mesas} mesa(s), restam ${Math.max(vagasArea, 0)}).`;
+    if (vagasOutra >= mesas) sugestao += ` A área ${nomeOutra} ainda tem ${vagasOutra} mesa(s) livre(s) — tente trocar a área.`;
+    else sugestao += ' Tente outra data no calendário.';
+    return mostrarErro(sugestao);
+  }
+
+  const btn = $('btnReservar');
+  btn.disabled = true;
+  btn.textContent = 'Enviando…';
+
+  const resumoLinhas = [
+    `Reserva — Guarapas Bar e Espetaria`,
+    `Data: ${fmtDataBR(dataVal)}`,
+    `Horário: ${horario} (mesa segurada até ${HORARIOS[d.getDay()].limite})`,
+    `Nome: ${nome}`,
+    `CPF: ${cpf}`,
+    `Telefone: ${telefone}`,
+    `Área: ${area === 'perto' ? 'Perto do palco' : 'Longe do palco'}`,
+    `Pessoas: ${pessoas} (${mesas} mesa${mesas > 1 ? 's' : ''})`,
+    `Aniversário/comemoração: ${aniversario ? 'Sim' : 'Não'}`,
+  ];
+  if (aniversario && pessoas >= 15) {
+    resumoLinhas.push(`Benefício: R$ 100 em consumação, a confirmar com ao menos 15 presentes por volta das ${horaCheckBeneficio(dataVal)}.`);
+  }
+  const resumo = resumoLinhas.join('\n');
+
+  try {
+    if (supabaseOk) {
+      const { data, error } = await supabaseClient.rpc('reservar', {
+        p_data: dataVal,
+        p_horario: `${horario}:00`,
+        p_nome: nome,
+        p_cpf: cpf,
+        p_telefone: telefone,
+        p_area: area,
+        p_pessoas: pessoas,
+        p_aniversario: aniversario,
+      });
+      if (error) throw error;
+      const codigo = String(data).slice(0, 8).toUpperCase();
+      await carregarDisponibilidade();
+      renderCalendario();
+      mostrarResultado(
+        `<h3>Reserva recebida! 🎉</h3>` +
+        `<p>Seu pedido foi registrado. <strong>Código da reserva: ${escapeHtml(codigo)}</strong> — guarde esse código e apresente na chegada.</p>` +
+        `<p>A mesa fica segurada até ${HORARIOS[d.getDay()].limite}. Chegue dentro do horário para garantir seu lugar.</p>` +
+        `<pre>${escapeHtml(resumo)}</pre>` +
+        `<p class="muted">Qualquer dúvida, fale com o bar pelo Instagram @guarapas.bar.</p>`
+      );
+      $('formReserva').reset();
+      dataSelecionada = null;
+      atualizarHorarios();
+      atualizarBeneficio();
+    } else {
+      // Sem Supabase: não fingir que salvou. Gera o resumo para o
+      // cliente enviar pelo Instagram, onde o bar confirma.
+      mostrarResultado(
+        `<h3>Pedido pronto para enviar</h3>` +
+        `<p>O site ainda não está ligado ao banco de reservas, então este pedido <strong>não foi salvo automaticamente</strong>. Envie o resumo abaixo pelo Instagram e o bar confirma sua reserva por lá.</p>` +
+        `<pre id="resumoTexto">${escapeHtml(resumo)}</pre>` +
+        `<div class="resultado-botoes">` +
+        `<button type="button" class="btn btn-secundario" id="btnCopiar">Copiar resumo</button>` +
+        `<a class="btn btn-primario" href="https://instagram.com/guarapas.bar" target="_blank" rel="noopener">Enviar pedido pelo Instagram</a>` +
+        `</div>`
+      );
+      $('btnCopiar').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(resumo);
+          $('btnCopiar').textContent = 'Resumo copiado!';
+        } catch (err) {
+          const ta = document.createElement('textarea');
+          ta.value = resumo;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          $('btnCopiar').textContent = 'Resumo copiado!';
+        }
+      });
+    }
+  } catch (err) {
+    mostrarErro(err?.message || 'Não foi possível registrar a reserva. Tente novamente ou fale com o bar pelo Instagram @guarapas.bar.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Confirmar reserva';
+  }
+}
+
+/* ---------- Portão de idade ---------- */
+
+function initIdade() {
+  const overlay = $('idadeOverlay');
+  $('btnMaior').addEventListener('click', () => {
+    overlay.hidden = true;
+    document.body.classList.remove('travado');
+  });
+  $('btnMenor').addEventListener('click', () => {
+    $('idadePergunta').hidden = true;
+    $('idadeMenor').hidden = false;
+  });
+}
+
+/* ---------- Inicialização ---------- */
+
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.classList.add('travado');
+  initIdade();
+
+  const agora = new Date();
+  calendarioMes = new Date(agora.getFullYear(), agora.getMonth(), 1);
+  // Começa em dezembro de 2026, como combinado.
+  if (calendarioMes < new Date(2026, 11, 1)) calendarioMes = new Date(2026, 11, 1);
+
+  $('calAnterior').addEventListener('click', () => {
+    calendarioMes = new Date(calendarioMes.getFullYear(), calendarioMes.getMonth() - 1, 1);
+    renderCalendario();
+  });
+  $('calProximo').addEventListener('click', () => {
+    calendarioMes = new Date(calendarioMes.getFullYear(), calendarioMes.getMonth() + 1, 1);
+    renderCalendario();
+  });
+
+  const campoData = $('campoData');
+  campoData.min = hojeISO();
+  campoData.addEventListener('change', () => {
+    const v = campoData.value;
+    if (!v) return;
+    const d = parseISO(v);
+    if (!diaAberto(d)) {
+      mostrarErro('O bar não abre às segundas e terças-feiras. Escolha de quarta a domingo.');
+      campoData.value = '';
+      return;
+    }
+    mostrarErro('');
+    dataSelecionada = v;
+    calendarioMes = new Date(d.getFullYear(), d.getMonth(), 1);
+    atualizarHorarios();
+    atualizarBeneficio();
+    renderCalendario();
+  });
+
+  $('campoCpf').addEventListener('input', (e) => { e.target.value = mascaraCPF(e.target.value); });
+  $('campoTelefone').addEventListener('input', (e) => { e.target.value = mascaraTelefone(e.target.value); });
+  $('campoPessoas').addEventListener('input', atualizarBeneficio);
+  $('campoAniversario').addEventListener('change', atualizarBeneficio);
+  $('formReserva').addEventListener('submit', enviarReserva);
+
+  await initSupabase();
+  if (!supabaseOk) {
+    const aviso = $('avisoSupabase');
+    aviso.hidden = false;
+  }
+  renderCalendario();
+  atualizarHorarios();
+});
