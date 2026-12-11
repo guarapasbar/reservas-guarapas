@@ -35,6 +35,23 @@ const SNAPSHOT_OCUPADAS = {
   '2026-12-19': { perto: 2, longe: 0 },
 };
 
+// Programação de dezembro/2026, conforme a planilha "2026 Bandas Guarapas".
+// Usada só quando o Apps Script NÃO está configurado; com ele configurado,
+// a programação vem da aba Programacao da planilha de reservas.
+const PROGRAMACAO_SNAPSHOT = {
+  '2026-12-04': { titulo: 'Ditres', descricao: 'Música ao vivo' },
+  '2026-12-05': { titulo: 'Brasilitudes', descricao: 'Música ao vivo' },
+  '2026-12-07': { titulo: 'Max', descricao: 'Música ao vivo' },
+  '2026-12-08': { titulo: 'Leo Costa', descricao: 'Música ao vivo' },
+  '2026-12-11': { titulo: 'Isabella Ferreira', descricao: 'Música ao vivo' },
+  '2026-12-12': { titulo: 'Tulio Macedo', descricao: 'Música ao vivo' },
+  '2026-12-13': { titulo: 'Mania D+', descricao: 'Música ao vivo' },
+  '2026-12-18': { titulo: 'Luiz Zanon', descricao: 'Música ao vivo' },
+  '2026-12-19': { titulo: 'Kaike', descricao: 'Música ao vivo' },
+  '2026-12-26': { titulo: 'Paulinho Fontes', descricao: 'Música ao vivo' },
+  '2026-12-27': { titulo: 'Leo Costa', descricao: 'Música ao vivo' },
+};
+
 /* ---------- Estado ---------- */
 
 let planilhaOk = false;
@@ -97,6 +114,7 @@ async function initPlanilha() {
   if (!url) {
     planilhaOk = false;
     ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
+    programacao = JSON.parse(JSON.stringify(PROGRAMACAO_SNAPSHOT));
     return;
   }
   try {
@@ -106,6 +124,7 @@ async function initPlanilha() {
     console.error('Planilha indisponível, usando dados locais.', e);
     planilhaOk = false;
     ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
+    programacao = JSON.parse(JSON.stringify(PROGRAMACAO_SNAPSHOT));
   }
 }
 
