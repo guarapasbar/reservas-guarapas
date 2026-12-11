@@ -196,26 +196,29 @@ function renderCalendario() {
     el.className = 'cal-dia';
     el.dataset.data = key;
 
-    let status, vagasTxt;
+    let status, vagasHtml;
     if (!aberto) {
       el.classList.add('fechado');
       status = 'Fechado';
-      vagasTxt = 'segunda/terça';
+      vagasHtml = '<span class="cal-vagas">seg/ter</span>';
     } else if (passado) {
       el.classList.add('passado');
       status = 'Dia passado';
-      vagasTxt = '—';
+      vagasHtml = '<span class="cal-vagas">—</span>';
     } else {
       const vp = vagas(key, 'perto');
       const vl = vagas(key, 'longe');
       if (vp <= 0 && vl <= 0) {
         el.classList.add('esgotado');
-        status = 'Esgotado';
+        status = 'Lotado';
       } else {
         el.classList.add('disponivel');
-        status = 'Disponível';
+        status = 'Livre';
       }
-      vagasTxt = `Perto ${Math.max(vp, 0)}/5 · Longe ${Math.max(vl, 0)}/3`;
+      // Duas linhas curtas ("P 1/5" / "L 0/3"): cabem na célula estreita
+      // sem cortar — as frases longas "Disponível" e "Perto 1/5 · Longe 0/3"
+      // não cabiam e eram cortadas por reticências.
+      vagasHtml = `<span class="cal-vagas">P ${Math.max(vp, 0)}/5</span><span class="cal-vagas">L ${Math.max(vl, 0)}/3</span>`;
     }
     if (key === hoje) el.classList.add('hoje');
     if (key === dataSelecionada) el.classList.add('selecionado');
@@ -224,7 +227,7 @@ function renderCalendario() {
     el.innerHTML =
       `<span class="cal-num">${dia}</span>` +
       `<span class="cal-status">${status}</span>` +
-      `<span class="cal-vagas">${vagasTxt}</span>`;
+      vagasHtml;
 
     el.addEventListener('click', () => selecionarData(key));
     grade.appendChild(el);
@@ -457,11 +460,25 @@ function abrirModalProg() {
 
 /* ---------- Formulário ---------- */
 
+/* Horários como botões (chips) em vez de select nativo: o select só
+   tinha a opção "Escolha o horário" enquanto nenhuma data estava
+   escolhida, e no celular ele abria vazio — parecia quebrado.
+   Sem data, mostra o aviso; com data, mostra os horários de 30 em
+   30 min, da abertura até o limite de segurar a mesa. */
 function atualizarHorarios() {
-  const sel = $('campoHorario');
+  const campo = $('campoHorario');
+  const slots = $('horarioSlots');
+  if (!slots) return;
+  slots.innerHTML = '';
   const dataVal = dataSelecionada;
-  sel.innerHTML = '<option value="">Escolha o horário</option>';
-  if (!dataVal) return;
+  if (!dataVal) {
+    campo.value = '';
+    const aviso = document.createElement('p');
+    aviso.className = 'horario-vazio';
+    aviso.textContent = 'Escolha a data primeiro para ver os horários.';
+    slots.appendChild(aviso);
+    return;
+  }
   const d = parseISO(dataVal);
   const h = HORARIOS[d.getDay()];
   if (!h) return;
@@ -469,15 +486,33 @@ function atualizarHorarios() {
   const [lh, lm] = h.limite.split(':').map(Number);
   let t = ah * 60 + am;
   const fim = lh * 60 + lm;
+  const anterior = campo.value;
+  let manteve = false;
   while (t <= fim) {
     const hh = String(Math.floor(t / 60)).padStart(2, '0');
     const mm = String(t % 60).padStart(2, '0');
-    const opt = document.createElement('option');
-    opt.value = `${hh}:${mm}`;
-    opt.textContent = `${hh}:${mm}`;
-    sel.appendChild(opt);
+    const valor = `${hh}:${mm}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'horario-chip';
+    btn.textContent = valor;
+    btn.setAttribute('aria-pressed', valor === anterior ? 'true' : 'false');
+    if (valor === anterior) { btn.classList.add('selecionado'); manteve = true; }
+    btn.addEventListener('click', () => {
+      campo.value = valor;
+      slots.querySelectorAll('.horario-chip').forEach((b) => {
+        b.classList.remove('selecionado');
+        b.setAttribute('aria-pressed', 'false');
+      });
+      btn.classList.add('selecionado');
+      btn.setAttribute('aria-pressed', 'true');
+      atualizarResumoSelecao();
+      atualizarBotao();
+    });
+    slots.appendChild(btn);
     t += 30;
   }
+  if (!manteve) campo.value = '';
 }
 
 function atualizarBeneficio() {
@@ -897,7 +932,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     validarTelefoneCampo();
     atualizarPassos();
   });
-  $('campoHorario').addEventListener('change', () => { atualizarResumoSelecao(); atualizarBotao(); });
   $('campoAniversario').addEventListener('change', () => {
     atualizarBeneficio();
     atualizarResumoSelecao();

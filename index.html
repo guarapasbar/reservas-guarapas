@@ -164,23 +164,24 @@
   }
   .btn-icone:hover { border-color: var(--ambar); }
   .btn-icone .icone { width: 18px; height: 18px; }
-  .cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
   .cal-semana { font-size: 11px; text-align: center; color: var(--muted); font-weight: 700; padding: 2px 0; }
   .cal-dia {
     background: var(--fundo2); border: 1px solid var(--borda); color: var(--texto);
-    border-radius: 10px; padding: 6px 4px; min-height: 74px; cursor: pointer;
+    border-radius: 10px; padding: 5px 2px; min-height: 70px; cursor: pointer;
     display: flex; flex-direction: column; gap: 1px; text-align: left; font-family: inherit; min-width: 0; overflow: hidden;
   }
   .cal-dia.vazio { background: transparent; border-color: transparent; cursor: default; }
   .cal-dia.disponivel:hover { border-color: var(--ambar); }
   .cal-dia.selecionado { outline: 2px solid var(--ambar); outline-offset: 1px; background: var(--sel); }
-  .cal-dia.hoje .cal-num::after { content: " • hoje"; color: var(--ambar); font-size: 10px; }
+  .cal-dia.hoje .cal-num { color: var(--ambar); }
+  .cal-dia.hoje .cal-num::after { content: " •"; color: var(--ambar); font-size: 10px; }
   .cal-dia.fechado, .cal-dia.passado { opacity: .45; cursor: not-allowed; }
   .cal-dia.esgotado { border-color: var(--vermelho); }
   .cal-num { font-weight: 800; font-size: 15px; }
-  .cal-status { font-size: 11px; font-weight: 700; color: var(--ambar); }
+  .cal-status { font-size: 10px; font-weight: 700; color: var(--ambar); white-space: nowrap; }
   .cal-dia.fechado .cal-status, .cal-dia.esgotado .cal-status { color: #ff8a7a; }
-  .cal-vagas { font-size: 11px; color: var(--muted); line-height: 1.3; }
+  .cal-vagas { display: block; font-size: 10px; color: var(--muted); line-height: 1.3; white-space: nowrap; }
   .legenda { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
   .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   .aviso { background: #3a2a10; border: 1px solid var(--ambar); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
@@ -280,11 +281,23 @@
   .mesas-info { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--ambar); }
   .mesas-info .icone { width: 16px; height: 16px; }
 
+  /* Horários como botões (chips) — o select nativo não mostrava as
+     opções sem data escolhida e confundia no celular. */
+  .horario-slots { display: flex; flex-wrap: wrap; gap: 8px; }
+  .horario-chip {
+    min-width: 64px; min-height: 44px; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid var(--borda); background: var(--fundo2); color: var(--texto);
+    font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .horario-chip:hover { border-color: var(--ambar); }
+  .horario-chip.selecionado { border-color: var(--ambar); background: var(--sel); box-shadow: 0 0 0 1px var(--ambar); }
+  .horario-vazio { color: var(--muted); font-size: 13px; margin: 0; padding: 10px 2px; }
+
   /* Switch de aniversário */
   .switch-linha { display: flex; align-items: center; gap: 12px; background: var(--fundo2); border: 1px solid var(--borda); border-radius: 12px; padding: 12px 14px; margin-top: 10px; min-height: 56px; cursor: pointer; }
   .switch-linha .icone { color: var(--ambar); }
-  .switch-linha span { flex: 1; font-weight: 700; font-size: 14px; min-width: 0; }
-  .switch { position: relative; width: 48px; height: 28px; flex: none; }
+  .switch-linha .switch-texto { flex: 1; font-weight: 700; font-size: 14px; min-width: 0; }
+  .switch { position: relative; display: inline-block; width: 48px; height: 28px; flex: none; }
   .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
   .switch .trilho { position: absolute; inset: 0; border-radius: 999px; background: var(--borda); transition: background .2s; pointer-events: none; }
   .switch .trilho::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--texto); transition: transform .2s; }
@@ -570,10 +583,11 @@
                 <p class="campo-dica">Até 25 pessoas ocupam 1 mesa. De 26 a 40 pessoas, a reserva é dividida em 2 mesas.</p>
               </div>
               <div>
-                <label class="rotulo" for="campoHorario">Horário</label>
-                <select id="campoHorario" required>
-                  <option value="">Primeiro escolha a data</option>
-                </select>
+                <label class="rotulo" id="rotuloHorario">Horário</label>
+                <input type="hidden" id="campoHorario" value="">
+                <div class="horario-slots" id="horarioSlots" role="group" aria-labelledby="rotuloHorario">
+                  <p class="horario-vazio">Escolha a data primeiro para ver os horários.</p>
+                </div>
                 <p class="campo-dica">Horários até o limite para segurar a mesa: 19:30 de quarta a sábado e 18:00 aos domingos.</p>
               </div>
             </div>
@@ -607,7 +621,7 @@
 
             <label class="switch-linha" for="campoAniversario">
               <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M12 8s-1.5-4.5-4.5-4.5S5 8 7 8h5zm0 0s1.5-4.5 4.5-4.5S19 8 17 8h-5z"/></svg>
-              <span>É aniversário ou comemoração?</span>
+              <span class="switch-texto">É aniversário ou comemoração?</span>
               <span class="switch"><input type="checkbox" id="campoAniversario"><span class="trilho"></span></span>
             </label>
             <div class="aniv-info" id="anivInfo" hidden>
@@ -755,7 +769,7 @@
   </div>
 </div>
 
-<script src="config.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
