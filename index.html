@@ -66,7 +66,7 @@
   /* ---------- Portão de idade ---------- */
   .idade-overlay {
     position: fixed; inset: 0; z-index: 100;
-    background: rgba(8, 4, 2, .82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    background: rgba(8, 4, 2, .88);
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .idade-overlay[hidden] { display: none; }
@@ -91,7 +91,7 @@
   /* ---------- Topo fixo ---------- */
   .topo {
     position: sticky; top: 0; z-index: 60;
-    background: rgba(20, 13, 7, .96); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: var(--fundo);
     border-bottom: 1px solid var(--borda);
   }
   .topo-interno { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding-top: 6px; padding-bottom: 6px; }
@@ -380,7 +380,7 @@
   /* ---------- Modais ---------- */
   .modal-overlay {
     position: fixed; inset: 0; z-index: 90;
-    background: rgba(8, 4, 2, .8); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    background: rgba(8, 4, 2, .85);
     display: flex; align-items: flex-end; justify-content: center; padding: 0;
   }
   .modal-overlay[hidden] { display: none; }
@@ -769,7 +769,7 @@
   </div>
 </div>
 
-<script src="config.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

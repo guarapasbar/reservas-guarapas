@@ -57,6 +57,7 @@ const PROGRAMACAO_SNAPSHOT = {
 let planilhaOk = false;
 let ocupadas = {};      // 'AAAA-MM-DD' -> { perto: n, longe: n }
 let programacao = {};   // 'AAAA-MM-DD' -> { titulo, descricao }
+let versaoDados = 0;    // incrementado a cada troca dos dados de disponibilidade/programação; usado para invalidar o cache da grade e dos chips
 let calendarioMes = null; // Date do 1º dia do mês exibido
 let dataSelecionada = null;
 let enviando = false;
@@ -135,6 +136,7 @@ async function carregarDisponibilidade() {
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const dados = await resp.json();
   if (!dados || dados.ok === false) throw new Error((dados && dados.error) || 'Resposta inválida da planilha.');
+  versaoDados++;
   ocupadas = {};
   Object.keys(dados.ocupadas || {}).forEach((isoData) => {
     ocupadas[isoData] = {
@@ -156,12 +158,23 @@ async function carregarDisponibilidade() {
 const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
+/* A grade mensal é reconstruída só quando o mês ou os dados mudam.
+   Trocar só a data selecionada apenas marca/desmarca as células —
+   antes, cada toque recriava ~35 botões e os 30 chips, e era isso que
+   deixava a abertura do calendário mensal lenta no celular. */
+let gradeMesChave = '';
+
 function renderCalendario() {
   const ano = calendarioMes.getFullYear();
   const mes = calendarioMes.getMonth();
   $('calTitulo').textContent = `${MESES_PT[mes][0].toUpperCase()}${MESES_PT[mes].slice(1)} de ${ano}`;
 
   const grade = $('calGrade');
+  const chave = `${ano}-${mes}-v${versaoDados}`;
+  if (chave === gradeMesChave) {
+    grade.querySelectorAll('.cal-dia[data-data]').forEach((el) =>
+      el.classList.toggle('selecionado', el.dataset.data === dataSelecionada));
+  } else {
   grade.querySelectorAll('.cal-dia').forEach((el) => el.remove());
 
   const primeiro = new Date(ano, mes, 1);
@@ -232,6 +245,8 @@ function renderCalendario() {
     el.addEventListener('click', () => selecionarData(key));
     grade.appendChild(el);
   }
+    gradeMesChave = chave;
+  }
 
   atualizarPainelDia();
   renderDiasLista();
@@ -244,9 +259,22 @@ const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 /* Seletor de dias para celular: carrossel horizontal com os próximos
    30 dias abertos. Cada chip mostra só semana, data e vagas — sem
    repetir a programação em cada célula. */
+let diasListaChave = '';
+
 function renderDiasLista() {
   const lista = $('diasLista');
   if (!lista) return;
+  // Mesma ideia da grade: sem troca de dados, só marca a seleção.
+  const chave = `v${versaoDados}`;
+  if (chave === diasListaChave && lista.children.length) {
+    lista.querySelectorAll('.dia-chip').forEach((el) => {
+      const sel = el.dataset.data === dataSelecionada;
+      el.classList.toggle('selecionado', sel);
+      el.setAttribute('aria-selected', sel ? 'true' : 'false');
+    });
+    return;
+  }
+  diasListaChave = chave;
   lista.innerHTML = '';
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
@@ -957,14 +985,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  await initPlanilha();
-  if (!planilhaOk) {
-    const aviso = $('avisoPlanilha');
-    aviso.hidden = false;
-  }
+  /* O calendário aparecia só depois que o Apps Script respondia — e ele
+     demora alguns segundos quando está "frio". Agora a página renderiza
+     na hora com os dados locais (snapshot) e busca os dados ao vivo em
+     segundo plano; quando chegam, o calendário é atualizado sozinho. */
+  ocupadas = JSON.parse(JSON.stringify(SNAPSHOT_OCUPADAS));
+  programacao = JSON.parse(JSON.stringify(PROGRAMACAO_SNAPSHOT));
   renderCalendario();
   atualizarHorarios();
   atualizarMesasInfo();
   atualizarResumoSelecao();
   atualizarBotao();
+  initPlanilha().then(() => {
+    if (!planilhaOk) {
+      const aviso = $('avisoPlanilha');
+      if (aviso) aviso.hidden = false;
+      return;
+    }
+    renderCalendario();
+    atualizarHorarios();
+    atualizarMesasInfo();
+    atualizarResumoSelecao();
+    atualizarBotao();
+  });
 });
