@@ -351,7 +351,7 @@ function atualizarResumoSelecao() {
   const dataEl = $('dataEscolhida');
   if (dataEl) {
     dataEl.textContent = dataSelecionada
-      ? `Data escolhida: ${fmtDataBR(dataSelecionada)} · mesa segurada até ${HORARIOS[parseISO(dataSelecionada).getDay()].limite}.`
+      ? `Data escolhida: ${fmtDataBR(dataSelecionada)} · mesa reservada até ${HORARIOS[parseISO(dataSelecionada).getDay()].limite}.`
       : 'Escolha a data no calendário acima.';
   }
   const area = document.querySelector('input[name="area"]:checked')?.value;
@@ -431,7 +431,7 @@ function atualizarPainelDia() {
       `</div>`
     : `<p class="muted" style="margin:0">Programação ainda não divulgada para este dia.</p>`;
   painel.innerHTML =
-    `<p class="prog-data">${fmtDataBR(dataSelecionada)} · ${h.abre} às ${h.fecha} · mesa segurada até ${h.limite}</p>` +
+    `<p class="prog-data">${fmtDataBR(dataSelecionada)} · ${h.abre} às ${h.fecha} · mesa reservada até ${h.limite}</p>` +
     progHtml +
     `<p class="prog-vagas"><span class="chip ${vp > 0 ? 'ok' : 'off'}">Perto do palco: ${Math.max(vp, 0)} de 5 livres</span> ` +
     `<span class="chip ${vl > 0 ? 'ok' : 'off'}">Longe do palco: ${Math.max(vl, 0)} de 3 livres</span></p>`;
@@ -705,7 +705,7 @@ async function enviarReserva(e) {
   const resumoLinhas = [
     `Reserva — Guarapas Bar e Espetaria`,
     `Data: ${fmtDataBR(dataVal)}`,
-    `Horário: ${horario} (mesa segurada até ${HORARIOS[d.getDay()].limite})`,
+    `Horário: ${horario} (mesa reservada até ${HORARIOS[d.getDay()].limite})`,
     `Nome: ${nome}`,
     `CPF: ${cpf}`,
     `Telefone: ${telefone}`,
@@ -809,7 +809,7 @@ function mostrarSucesso(dados) {
     `<h3>Reserva confirmada!</h3>` +
     `<p>Seu pedido foi registrado na planilha do bar e está <strong>pendente de confirmação</strong>.</p>` +
     `<span class="sucesso-codigo">Código: ${escapeHtml(dados.codigo)}</span>` +
-    `<p>A mesa fica segurada até <strong>${HORARIOS[parseISO(dados.data).getDay()].limite}</strong>. Chegue dentro do horário para garantir seu lugar.</p>` +
+    `<p>Sua mesa fica reservada até <strong>${HORARIOS[parseISO(dados.data).getDay()].limite}</strong>. Chegue dentro do horário para garantir seu lugar.</p>` +
     `<pre>${escapeHtml(dados.resumoExibir)}</pre>` +
     `<div class="resultado-botoes">` +
     `<button type="button" class="btn btn-secundario" id="btnIcs">Adicionar ao calendário</button>` +
@@ -839,7 +839,7 @@ function baixarICS(dados) {
     `DTSTART:${fmt(inicio)}`,
     `DTEND:${fmt(fim)}`,
     `SUMMARY:Reserva Guarapas — ${dados.nome}`,
-    `DESCRIPTION:Código ${dados.codigo}. Mesa ${dados.area === 'perto' ? 'perto do palco' : 'longe do palco'} para ${dados.pessoas} pessoa(s). Mesa segurada até ${HORARIOS[d.getDay()].limite}.`,
+    `DESCRIPTION:Código ${dados.codigo}. Mesa ${dados.area === 'perto' ? 'perto do palco' : 'longe do palco'} para ${dados.pessoas} pessoa(s). Mesa reservada até ${HORARIOS[d.getDay()].limite}.`,
     'LOCATION:Av. Guarapari\\, 646 — Santa Amélia\\, Belo Horizonte/MG',
     'END:VEVENT', 'END:VCALENDAR',
   ].join('\r\n');

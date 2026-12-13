@@ -407,6 +407,8 @@
   .horarios-lista li:last-child { border-bottom: none; }
   .horarios-lista li strong { font-weight: 700; }
   .horarios-lista li.fechado-linha strong, .horarios-lista li.fechado-linha span { color: var(--muted); }
+  .horarios-aviso { margin: 10px 14px 14px; font-size: 13px; color: var(--muted); }
+  .modal-card .horarios-aviso { margin: 8px 0 0; }
 
   .modal-card .cal-grade { display: grid; }
   .modal-card .legenda { display: flex; }
@@ -748,8 +750,9 @@
         <li><strong>Domingo:</strong> 14:00 às 00:15</li>
         <li><strong>Segunda e terça:</strong> fechado</li>
       </ul>
+      <p class="horarios-aviso">Dias e horários de funcionamento sujeitos a alterações. Favor verificar junto à agenda da semana.</p>
     </details>
-    <p>Reservas seguradas até 19:30 de quarta a sábado e até 18:00 aos domingos.</p>
+    <p>Seguramos sua mesa até 19:30 de quarta a sábado e até 18:00 aos domingos.</p>
   </div>
 </footer>
 
@@ -764,7 +767,8 @@
       <li><strong>Domingo</strong><span>14:00 às 00:15</span></li>
       <li class="fechado-linha"><strong>Segunda e terça</strong><span>Fechado</span></li>
     </ul>
-    <p class="muted">Reservas seguradas até 19:30 de quarta a sábado e até 18:00 aos domingos.</p>
+    <p class="muted">Seguramos sua mesa até 19:30 de quarta a sábado e até 18:00 aos domingos.</p>
+    <p class="horarios-aviso">Dias e horários de funcionamento sujeitos a alterações. Favor verificar junto à agenda da semana.</p>
   </div>
 </div>
 
@@ -786,7 +790,7 @@
   </div>
 </div>
 
-<script src="config.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<script src="config.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
