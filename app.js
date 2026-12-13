@@ -795,7 +795,7 @@ function cpfMascarado(cpf) {
 
 function mostrarSucesso(dados) {
   const el = $('resultado');
-  const logoSrc = document.querySelector('.topo-logo')?.src || '';
+  const logoSrc = document.querySelector('.banner-logo')?.src || '';
   el.hidden = false;
   // Trava o envio até o usuário voltar à página inicial (evita duplicar a reserva).
   const btnSubmit = $('btnReservar');
@@ -805,7 +805,7 @@ function mostrarSucesso(dados) {
   }
   el.innerHTML =
     `<div class="sucesso-check"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>` +
-    (logoSrc ? `<img class="sucesso-mascote" src="${logoSrc}" alt="Mascote do Guarapas Bar e Espetaria">` : '') +
+    (logoSrc ? `<img class="sucesso-mascote" src="${logoSrc}" alt="Tiao, mascote do Guarapas Bar e Espetaria">` : '') +
     `<h3>Reserva confirmada!</h3>` +
     `<p>Seu pedido foi registrado na planilha do bar e está <strong>pendente de confirmação</strong>.</p>` +
     `<span class="sucesso-codigo">Código: ${escapeHtml(dados.codigo)}</span>` +
