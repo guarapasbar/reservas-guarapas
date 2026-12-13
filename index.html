@@ -148,7 +148,7 @@
     background: #FFFFFF; border: 1.5px solid var(--borda);
     display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted);
   }
-  .passo-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .passo-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; z-index: 1; background: var(--fundo); padding-right: 8px; }
   .passo::after { content: ""; position: absolute; left: 34px; right: 2px; top: 50%; height: 1.5px; background: var(--borda); }
   .passo:last-child::after { display: none; }
   .passo.ativo { color: var(--texto); }
@@ -786,7 +786,7 @@
   </div>
 </div>
 
-<script src="config.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="config.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
