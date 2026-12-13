@@ -746,8 +746,9 @@ async function enviarReserva(e) {
         throw new Error((resultado && resultado.error) || 'Não foi possível registrar a reserva.');
       }
       const codigo = String(resultado.codigo).toUpperCase();
-      try { await carregarDisponibilidade(); } catch (e) { /* mantém os dados atuais */ }
-      renderCalendario();
+      // Mostra o sucesso na hora; a disponibilidade atualiza em segundo
+      // plano (antes o cliente esperava essa segunda leitura também).
+      carregarDisponibilidade().then(renderCalendario).catch(() => {});
       mostrarSucesso({
         codigo, data: dataVal, horario, nome, telefone, area, pessoas, mesas, aniversario, resumoExibir,
       });

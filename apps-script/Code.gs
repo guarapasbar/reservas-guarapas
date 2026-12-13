@@ -130,14 +130,29 @@ function vagasRestantes(ocupadas, isoData, area) {
 // Leitura: disponibilidade e programação
 // ------------------------------------------------------------------
 
-// Lê todas as abas de mês e soma as mesas ocupadas por dia/área.
+// Aba de mês ("Dez 2026") é do mês atual ou de mês futuro?
+// Meses passados não interessam para disponibilidade — pular essas abas
+// deixa a leitura muito mais rápida.
+function abaMesAtualOuFuturo(nome) {
+  var m = /^(Jan|Fev|Mar|Abr|Mai|Jun|Jul|Ago|Set|Out|Nov|Dez) (\d{4})$/.exec(nome);
+  if (!m) return false;
+  var hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM');
+  var anoMes = m[2] + '-' + ('0' + (MESES_PT.indexOf(m[1]) + 1)).slice(-2);
+  return anoMes >= hoje;
+}
+
+// Soma as mesas ocupadas por dia/área nas abas do mês atual em diante.
+// Se somenteAba for informado, lê só aquela aba (usado ao gravar reserva).
 // Retorna { ocupadas: { "2026-12-11": { perto: 4, longe: 3 }, ... } }.
-function lerDisponibilidade(planilha) {
+function lerDisponibilidade(planilha, somenteAba) {
   var ocupadas = {};
   var abas = planilha.getSheets();
   for (var i = 0; i < abas.length; i++) {
     var aba = abas[i];
     if (ABAS_IGNORADAS[aba.getName()]) continue;
+    if (somenteAba) {
+      if (aba.getName() !== somenteAba) continue;
+    } else if (!abaMesAtualOuFuturo(aba.getName())) continue;
     var valores = aba.getRange(2, 1, Math.max(aba.getLastRow() - 1, 0), 4).getValues();
     for (var r = 0; r < valores.length; r++) {
       var linha = valores[r];
@@ -173,11 +188,18 @@ function doGet(e) {
   var planilha = SpreadsheetApp.getActiveSpreadsheet();
   var acao = (e && e.parameter && e.parameter.action) || 'disponibilidade';
   if (acao === 'disponibilidade') {
-    return jsonOut({
+    // Cache de 60s: o calendário carrega rápido e a conferência de
+    // vagas ao gravar continua sendo feita direto na planilha.
+    var cache = CacheService.getScriptCache();
+    var emCache = cache.get('disponibilidade');
+    if (emCache) return jsonOut(JSON.parse(emCache));
+    var resposta = {
       ok: true,
       ocupadas: lerDisponibilidade(planilha),
       programacao: lerProgramacao(planilha)
-    });
+    };
+    try { cache.put('disponibilidade', JSON.stringify(resposta), 60); } catch (e) {}
+    return jsonOut(resposta);
   }
   return jsonOut({ ok: false, error: 'Ação desconhecida.' });
 }
@@ -268,7 +290,7 @@ function salvarReserva(d) {
   }
   try {
     var planilha = SpreadsheetApp.getActiveSpreadsheet();
-    var ocupadas = lerDisponibilidade(planilha);
+    var ocupadas = lerDisponibilidade(planilha, nomeAbaMes(isoData));
     var vagas = vagasRestantes(ocupadas, isoData, area);
     if (mesas > vagas) {
       var outra = area === 'perto' ? 'longe' : 'perto';
@@ -314,6 +336,7 @@ function salvarReserva(d) {
       codigo
     ]);
 
+    try { CacheService.getScriptCache().remove('disponibilidade'); } catch (e) {}
     return jsonOut({ ok: true, codigo: codigo });
   } finally {
     lock.releaseLock();
