@@ -441,6 +441,9 @@ function atualizarPainelDia() {
 
 function selecionarData(key) {
   dataSelecionada = key;
+  // Se a escolha veio do calendário mensal (modal), fecha a janela
+  // para o cliente seguir o preenchimento sem precisar fechar na mão.
+  if (!$('modalMes').hidden) fecharModal('modalMes');
   atualizarHorarios();
   atualizarBeneficio();
   renderCalendario();
