@@ -16,11 +16,11 @@ const LIMITES = { perto: 5, longe: 3 };
 
 // Horários de funcionamento (dia da semana JS: 0=dom, 1=seg, ..., 6=sáb)
 const HORARIOS = {
-  0: { abre: '14:00', fecha: '21:30', limite: '18:00', label: 'Domingo' },
-  3: { abre: '17:30', fecha: '00:00', limite: '19:30', label: 'Quarta-feira' },
-  4: { abre: '17:30', fecha: '00:00', limite: '19:30', label: 'Quinta-feira' },
-  5: { abre: '17:30', fecha: '02:30', limite: '19:30', label: 'Sexta-feira' },
-  6: { abre: '15:30', fecha: '00:00', limite: '19:30', label: 'Sábado' },
+  0: { abre: '14:00', fecha: '00:15', limite: '18:00', label: 'Domingo' },
+  3: { abre: '17:30', fecha: '00:30', limite: '19:30', label: 'Quarta-feira' },
+  4: { abre: '17:30', fecha: '00:30', limite: '19:30', label: 'Quinta-feira' },
+  5: { abre: '17:30', fecha: '02:00', limite: '19:30', label: 'Sexta-feira' },
+  6: { abre: '15:30', fecha: '01:45', limite: '19:30', label: 'Sábado' },
 };
 
 // Mesas já ocupadas em 11/12/2026, conforme a planilha de controle
@@ -361,7 +361,7 @@ function atualizarResumoSelecao() {
   set('resHorario', $('campoHorario').value || '—');
   set('resArea', area ? (area === 'perto' ? 'Perto do palco' : 'Longe do palco') : '—');
   set('resPessoas', pessoas > 0 ? `${pessoas} pessoa${pessoas > 1 ? 's' : ''}` : '—');
-  set('resMesas', pessoas > 0 ? `${mesasNecessarias(pessoas)} mesa${mesasNecessarias(pessoas) > 1 ? 's' : ''}` : '—');
+  set('resMesas', pessoas > 0 ? `${mesasNecessarias(pessoas)} conjunto${mesasNecessarias(pessoas) > 1 ? 's' : ''} de mesas` : '—');
   set('resNome', $('campoNome').value.trim() || '—');
   set('resAniv', $('campoAniversario').checked ? 'Sim' : 'Não');
   atualizarPassos();
@@ -603,7 +603,7 @@ function atualizarMesasInfo() {
   if (span) {
     const mesas = mesasNecessarias(n);
     span.textContent = n > 0
-      ? `Sua reserva utilizará ${mesas} mesa${mesas > 1 ? 's' : ''}.`
+      ? `Sua reserva utilizará ${mesas} conjunto${mesas > 1 ? 's' : ''} de mesas.`
       : 'Informe a quantidade de pessoas.';
   }
   if ($('btnMenos')) $('btnMenos').disabled = n <= 1;
