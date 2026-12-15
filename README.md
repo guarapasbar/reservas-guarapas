@@ -2,6 +2,17 @@
 
 Site público de reservas do Guarapas Bar e Espetaria (Av. Guarapari, 646 — Santa Amélia, Belo Horizonte, MG), feito em HTML, CSS e JavaScript puros, sem build.
 
+## Calendário especial de dezembro/2026
+
+- Funcionamento: 03–08, 11–13, 16–20 e 26–27/12/2026.
+- Demais dias de dezembro: recesso.
+- 01/01/2027: recesso; reabertura em 02/01/2027.
+- Fora dessas datas, permanece a rotina semanal da casa.
+
+As exceções estão em `FUNCIONAMENTO_ESPECIAL`, em `app.js` e `apps-script/Code.gs`. Ao alterar esse calendário, atualize também a implantação existente do Google Apps Script para manter a validação da planilha sincronizada com o site. As datas passadas não aceitam novas reservas.
+
+Verificação local: `node --check app.js` e `node --test test/*.test.mjs`.
+
 ## O que o site faz
 
 - Portão de confirmação de idade (18 anos ou mais) na abertura.

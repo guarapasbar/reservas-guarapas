@@ -23,6 +23,44 @@ const HORARIOS = {
   6: { abre: '15:30', fecha: '01:45', limite: '19:30', label: 'Sábado' },
 };
 
+// Calendário enviado pelo Guarapas: exceções válidas somente nestas datas.
+// Os dias 07 e 08/12 já passaram; não são oferecidos para novas reservas.
+const FUNCIONAMENTO_ESPECIAL = {
+  '2026-12-01': false,
+  '2026-12-02': false,
+  '2026-12-03': true,
+  '2026-12-04': true,
+  '2026-12-05': true,
+  '2026-12-06': true,
+  '2026-12-07': true,
+  '2026-12-08': true,
+  '2026-12-09': false,
+  '2026-12-10': false,
+  '2026-12-11': true,
+  '2026-12-12': true,
+  '2026-12-13': true,
+  '2026-12-14': false,
+  '2026-12-15': false,
+  '2026-12-16': true,
+  '2026-12-17': true,
+  '2026-12-18': true,
+  '2026-12-19': true,
+  '2026-12-20': true,
+  '2026-12-21': false,
+  '2026-12-22': false,
+  '2026-12-23': false,
+  '2026-12-24': false,
+  '2026-12-25': false,
+  '2026-12-26': true,
+  '2026-12-27': true,
+  '2026-12-28': false,
+  '2026-12-29': false,
+  '2026-12-30': false,
+  '2026-12-31': false,
+  '2027-01-01': false,
+  '2027-01-02': true,
+};
+
 // Mesas já ocupadas em 11/12/2026, conforme a planilha de controle
 // do bar (foto de 2026-12-11). Usado só quando o aplicativo da Web da
 // planilha NÃO está configurado em config.js. Quando está configurado,
@@ -83,6 +121,8 @@ function hojeISO() {
 }
 
 function diaAberto(d) {
+  const data = iso(d);
+  if (Object.hasOwn(FUNCIONAMENTO_ESPECIAL, data)) return FUNCIONAMENTO_ESPECIAL[data];
   return !!HORARIOS[d.getDay()];
 }
 
@@ -213,7 +253,7 @@ function renderCalendario() {
     if (!aberto) {
       el.classList.add('fechado');
       status = 'Fechado';
-      vagasHtml = '<span class="cal-vagas">seg/ter</span>';
+      vagasHtml = `<span class="cal-vagas">${Object.hasOwn(FUNCIONAMENTO_ESPECIAL, key) ? 'Recesso' : 'seg/ter'}</span>`;
     } else if (passado) {
       el.classList.add('passado');
       status = 'Dia passado';
@@ -440,6 +480,7 @@ function atualizarPainelDia() {
 }
 
 function selecionarData(key) {
+  if (key < hojeISO() || !diaAberto(parseISO(key))) return;
   dataSelecionada = key;
   // Se a escolha veio do calendário mensal (modal), fecha a janela
   // para o cliente seguir o preenchimento sem precisar fechar na mão.
@@ -677,7 +718,7 @@ async function enviarReserva(e) {
   if (!dataVal) return mostrarErro('Escolha a data da reserva no calendário.');
   const d = parseISO(dataVal);
   if (dataVal < hojeISO()) return mostrarErro('A data precisa ser hoje ou uma data futura.');
-  if (!diaAberto(d)) return mostrarErro('O bar não abre às segundas e terças-feiras. Escolha de quarta a domingo.');
+  if (!diaAberto(d)) return mostrarErro('O bar estará fechado nesta data. Escolha um dia disponível no calendário.');
   if (!horario) return mostrarErro('Escolha o horário da reserva.');
   if (nome.length < 3) return mostrarErro('Informe o nome completo.');
   if (!validarCPF(cpf)) return mostrarErro('CPF inválido. Confira os números digitados.');
