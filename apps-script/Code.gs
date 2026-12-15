@@ -50,6 +50,50 @@ var HORARIOS = {
   6: { limite: '19:30' }
 };
 
+// Calendário excepcional de dezembro/2026 e início de janeiro/2027.
+var FUNCIONAMENTO_ESPECIAL = {
+  '2026-12-01': false,
+  '2026-12-02': false,
+  '2026-12-03': true,
+  '2026-12-04': true,
+  '2026-12-05': true,
+  '2026-12-06': true,
+  '2026-12-07': true,
+  '2026-12-08': true,
+  '2026-12-09': false,
+  '2026-12-10': false,
+  '2026-12-11': true,
+  '2026-12-12': true,
+  '2026-12-13': true,
+  '2026-12-14': false,
+  '2026-12-15': false,
+  '2026-12-16': true,
+  '2026-12-17': true,
+  '2026-12-18': true,
+  '2026-12-19': true,
+  '2026-12-20': true,
+  '2026-12-21': false,
+  '2026-12-22': false,
+  '2026-12-23': false,
+  '2026-12-24': false,
+  '2026-12-25': false,
+  '2026-12-26': true,
+  '2026-12-27': true,
+  '2026-12-28': false,
+  '2026-12-29': false,
+  '2026-12-30': false,
+  '2026-12-31': false,
+  '2027-01-01': false,
+  '2027-01-02': true,
+};
+
+function diaAbertoISO(isoData) {
+  if (Object.prototype.hasOwnProperty.call(FUNCIONAMENTO_ESPECIAL, isoData)) {
+    return FUNCIONAMENTO_ESPECIAL[isoData];
+  }
+  return !!HORARIOS[diaDaSemanaISO(isoData)];
+}
+
 // Abas que NÃO são abas de mês (não entram na disponibilidade).
 var ABAS_IGNORADAS = {
   'Resumo por mês': true,
@@ -248,8 +292,8 @@ function salvarReserva(d) {
   }
 
   var dow = diaDaSemanaISO(isoData);
-  if (!HORARIOS[dow]) {
-    return jsonOut({ ok: false, error: 'O bar não abre às segundas e terças-feiras. Escolha de quarta a domingo.' });
+  if (!diaAbertoISO(isoData)) {
+    return jsonOut({ ok: false, error: 'O bar estará fechado nesta data. Escolha um dia disponível no calendário.' });
   }
 
   var horario = String(d.horario || '');
