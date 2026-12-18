@@ -74,7 +74,7 @@ var FUNCIONAMENTO_ESPECIAL = {
   '2026-12-20': true,
   '2026-12-21': false,
   '2026-12-22': false,
-  '2026-12-23': false,
+  '2026-12-23': true,
   '2026-12-24': false,
   '2026-12-25': true,
   '2026-12-26': true,
