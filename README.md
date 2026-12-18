@@ -4,7 +4,7 @@ Site público de reservas do Guarapas Bar e Espetaria (Av. Guarapari, 646 — Sa
 
 ## Calendário especial de dezembro/2026
 
-- Funcionamento: 03–08, 11–13, 16–20 e 25–27/12/2026.
+- Funcionamento: 03–08, 11–13, 16–20, 23 e 25–27/12/2026.
 - Demais dias de dezembro: recesso.
 - 01/01/2027: recesso; reabertura em 02/01/2027.
 - Fora dessas datas, permanece a rotina semanal da casa.

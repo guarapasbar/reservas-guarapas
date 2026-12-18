@@ -19,7 +19,7 @@ vm.runInContext(source, context);
 const run = (code) => vm.runInContext(code, context);
 
 test('confere cada dia de dezembro com a tabela enviada pelo bar', () => {
-  const abertos = new Set([3, 4, 5, 6, 7, 8, 11, 12, 13, 16, 17, 18, 19, 20, 25, 26, 27]);
+  const abertos = new Set([3, 4, 5, 6, 7, 8, 11, 12, 13, 16, 17, 18, 19, 20, 23, 25, 26, 27]);
   for (let dia = 1; dia <= 31; dia++) {
     assert.equal(run(`diaAberto(new Date(2026, 11, ${dia}))`), abertos.has(dia), `dezembro, dia ${dia}`);
   }
@@ -39,7 +39,7 @@ test('preserva a rotina semanal fora do período excepcional', () => {
 
 test('impede selecionar recessos e datas passadas', () => {
   run("hojeISO = () => '2026-12-15'");
-  for (const data of ['2026-12-07', '2026-12-08', '2026-12-23', '2026-12-31', '2027-01-01']) {
+  for (const data of ['2026-12-07', '2026-12-08', '2026-12-31', '2027-01-01']) {
     run(`dataSelecionada = null; selecionarData('${data}')`);
     assert.equal(run('dataSelecionada'), null, data);
   }
@@ -57,7 +57,7 @@ vm.runInContext(backendSource, backendContext);
 vm.runInContext('jsonOut = function (obj) { return obj; }', backendContext);
 
 test('o servidor segue a tabela de funcionamento em todas as datas', () => {
-  const abertos = new Set([3, 4, 5, 6, 7, 8, 11, 12, 13, 16, 17, 18, 19, 20, 25, 26, 27]);
+  const abertos = new Set([3, 4, 5, 6, 7, 8, 11, 12, 13, 16, 17, 18, 19, 20, 23, 25, 26, 27]);
   for (let dia = 1; dia <= 31; dia++) {
     const data = `2026-12-${String(dia).padStart(2, '0')}`;
     assert.equal(vm.runInContext(`diaAbertoISO('${data}')`, backendContext), abertos.has(dia), data);
